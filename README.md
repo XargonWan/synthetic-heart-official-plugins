@@ -77,6 +77,13 @@ The more concrete the "what it should do" paragraph, the better the result. Name
 service's documentation or API when there is one, and say which of the SDK's namespaces
 (`ctx.interfaces`, `ctx.endpoints`, `ctx.web`, `ctx.avatar`, ...) you expect it to use.
 
+### Screenshots
+
+Put pictures of your extension in `extensions/<name>/screenshots/` (`.png`, `.jpg`, `.webp` or
+`.gif`; at most 8, each at most 2 MB). The catalog shows them in file-name order
+(`01-main.png`, `02-settings.png`, ...) before anyone installs it; the release carries each as an
+asset and the signed catalog lists them with their SHA-256.
+
 ## 3. Test it locally
 
 Three steps, from fastest to most realistic. None needs the repository to be published.

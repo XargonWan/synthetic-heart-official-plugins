@@ -43,8 +43,9 @@ extensions/<name>/
   synth-extension.toml   id, version, [compat], [entry], [permissions], [config.*]
   ext_main.py            async def main(ctx): runs until ctx.stopping is set
   convert.py             pure functions (parse, shape): the part worth unit tests
-  guide.md               setup guide shown in the WebUI
+  guide.md               setup guide shown in the WebUI (keep it short: the pane is small)
   icon.svg
+  screenshots/           optional pictures for the catalog: .png/.jpg/.webp/.gif, at most 8, 2 MB each, shown in file-name order
 ```
 
 `extensions/hello/` is the smallest working example. For larger ones, read the official
