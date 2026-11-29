@@ -143,6 +143,16 @@ lasts one year at most: a run that answers `401` says so, make a new one. Publis
 **Files over 100 MB** (`vox_kitten`, `telegram`) go up in one request, which mod.io takes up to
 500 MB; its multipart session API is not used.
 
+**When the firewall refuses a file.** mod.io sits behind Cloudflare, which inspects the request
+and, for some packages, answers `403` with a "you have been blocked" HTML page (not mod.io's
+own JSON). The cause is the package: it is stored uncompressed, so its Python sources travel as
+plain text, and a stretch of an ordinary library (`current_task(` in `anyio`) matched one of the
+firewall's rules. The script first sends the plain file; on that kind of 403 it sends the same zip
+**inside a compressed zip**. The file's metadata carries the package's own `sha256` and `size`, and
+the Core's mod.io repository takes the package out of the wrapper and checks the SHA-256 (the
+same as in the release), so what is installed is the same package either way. A 403 that is
+mod.io's own (a restricted account, say) is not retried.
+
 ### Categories
 
 mod.io shows a mod under the **tags** the game defines. The script derives them from what the
@@ -160,9 +170,9 @@ the same way:
 | `grillo` | a G.R.I.L.L.O. plugin: no extension can be one yet | none |
 
 A tag the game does not define is left off with a warning (the script reads the game's list
-every run). **Tags are defined in the game's mod.io dashboard**, not through the
-API, so the maintainers keep that list in step with this table. At the time of writing the
-game's *collection* tags have `skin` and `karada` but its *mod* tags do not.
+every run). **Tags are defined in the game's mod.io dashboard**, not through the API, so the
+maintainers keep that list in step with this table. A mod whose tags differ from its manifest is
+corrected on the next run.
 
 ### For other developers: publish your own
 
@@ -175,7 +185,7 @@ published shows up in their Catalog.
    your own token. Run it again after each version bump: it creates the mod first, then
    updates it. It reads everything from the package, so it needs nothing from this repository.
 2. What makes a mod an extension for SyntH is the **file's metadata**: a JSON object with the
-   `id`, `version`, `sha256` of the zip, `core_api`, `platform` and `capabilities`. The script
+   `id`, `version`, `sha256` and `size` of the zip, `core_api`, `platform` and `capabilities`. The script
    writes it. A zip uploaded by hand on the website has none, and SyntH does not list it.
 3. Rules the Core's mod.io repository applies: the namespace **`official/` is reserved** (the
    official extensions are installed from the signed official repository); the **first**

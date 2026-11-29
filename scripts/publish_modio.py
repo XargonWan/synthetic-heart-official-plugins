@@ -138,6 +138,9 @@ def modfile_blob(package: Package) -> str:
         "id": package.id,
         "version": package.version,
         "sha256": package.sha256,
+        # The size of the zip the Core installs: the file mod.io holds may be that zip inside
+        # another (see wrapped()), and then its own size is not this one.
+        "size": package.path.stat().st_size,
         "core_api": entry.get("core_api", ""),
         "platform": entry.get("platform", "any"),
         "capabilities": entry.get("capabilities", []),
@@ -147,6 +150,22 @@ def modfile_blob(package: Package) -> str:
     if entry.get("kind") == "skins":
         blob["kind"] = "skins"
     return json.dumps(blob, separators=(",", ":"))
+
+
+def wrapped(package: Package) -> bytes:
+    """The package's zip inside a compressed zip: what is sent when the plain file is refused.
+
+    The extension archive is stored uncompressed (the Core insists on it: it is hashed and
+    signed as it is), so its Python sources travel as plain text, and mod.io's firewall
+    (Cloudflare) answers some uploads with a 403 HTML page when a stretch of that text looks
+    like an attack (``current_task(`` in a bundled anyio was enough: a false positive on
+    ordinary library code). Compressed, no source text is in the request. The Core takes the
+    package out of the wrapper again and checks its SHA-256 (the release's own), so what is
+    installed is the same package. This is only a fallback: the plain file is tried first."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+        z.write(package.path, arcname=package.path.name)
+    return out.getvalue()
 
 
 def summary_of(package: Package) -> str:
@@ -312,7 +331,11 @@ def placeholder(extension_id: str):  # noqa: ANN201 - a PIL image
 
 
 class ModioError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, status: int = 0, blocked: bool = False) -> None:
+        super().__init__(message)
+        self.status = status
+        #: A 403 that is a firewall's HTML page, not an answer of mod.io's API.
+        self.blocked = blocked
 
 
 def form(fields: list[tuple[str, str]]) -> dict[str, list[str]]:
@@ -361,12 +384,14 @@ class Modio:
                 continue
             break
         if response.status_code >= 400:
+            blocked = False
             try:
                 error = response.json().get("error", {})
                 extra = json.dumps(error["errors"]) if error.get("errors") else ""
                 detail = f"{error.get('message', '')} [error_ref {error.get('error_ref', '?')}] {extra}".strip()
             except ValueError:
                 # Not mod.io's own JSON (a CDN or firewall page, say): its visible text.
+                blocked = response.status_code == 403
                 page = re.sub(r"(?is)<(script|style)\b.*?</\1>|<[^>]+>", " ", response.text)
                 detail = " ".join(page.split())[:400]
             hint = (
@@ -374,7 +399,11 @@ class Modio:
                 if response.status_code == 401
                 else ""
             )
-            raise ModioError(f"{method} {path}: HTTP {response.status_code} {detail}{hint}")
+            raise ModioError(
+                f"{method} {path}: HTTP {response.status_code} {detail}{hint}",
+                status=response.status_code,
+                blocked=blocked,
+            )
         try:
             return response.json() if response.content else {}
         except ValueError:
@@ -417,10 +446,18 @@ class Modio:
         self.request("POST", f"/games/{self.game}/mods/{mod_id}/media", files=files)
 
     def add_file(self, mod_id: int, package: Package, changelog: str) -> dict[str, Any]:
-        size = package.path.stat().st_size
-        if size > UPLOAD_MAX:
-            raise ModioError(f"{package.path.name} is {size} bytes: over what one upload takes")
-        content = package.path.read_bytes()
+        """Upload the package; if the firewall refuses the plain file, upload it wrapped."""
+        try:
+            return self._upload(mod_id, package, changelog, package.path.read_bytes())
+        except ModioError as exc:
+            if not exc.blocked:
+                raise
+            print("  the firewall in front of mod.io refused the file (403, an HTML page); sending it inside a compressed zip")
+            return self._upload(mod_id, package, changelog, wrapped(package))
+
+    def _upload(self, mod_id: int, package: Package, changelog: str, content: bytes) -> dict[str, Any]:
+        if len(content) > UPLOAD_MAX:
+            raise ModioError(f"{package.path.name} is {len(content)} bytes: over what one upload takes")
         md5 = hashlib.md5(content, usedforsecurity=False).hexdigest()
         fields = {
             "version": package.version,

@@ -314,6 +314,63 @@ class TestTheCalls:
         assert [r.method for r in fake.requests if r.method in ("DELETE",)] == ["DELETE"]
         assert not any(r.url.path.endswith("/files") for r in fake.requests)  # nothing was uploaded to it
 
+    def test_a_file_the_firewall_refuses_is_sent_again_inside_a_compressed_zip(self, tmp_path: Path) -> None:
+        text = b"task = cast(asyncio.Task, current_task())\n" * 50
+        package = build_zip(tmp_path, extra={"lib/anyio.py": text})  # stored: the text is in the zip as it is
+        page = "<html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>"
+        fake = FakeModio()
+        handle = fake.handle
+
+        def firewall(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/files") and b"current_task(" in request.content:
+                fake.requests.append(request)
+                return httpx.Response(403, text=page)
+            return handle(request)
+
+        fake.client = httpx.Client(transport=httpx.MockTransport(firewall))
+        api = fake.api()
+        pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+        first, second = [r for r in fake.requests if r.url.path.endswith("/files")]
+        assert b"current_task(" in first.content and b"current_task(" not in second.content
+        # the metadata the Core reads still describes the package, not the wrapper
+        blob = json.loads(pm.modfile_blob(package))
+        assert blob["sha256"] == package.sha256 and blob["size"] == package.path.stat().st_size
+        assert pm.modfile_blob(package).encode() in second.content
+        inner = zipfile.ZipFile(io.BytesIO(pm.wrapped(package))).read(package.path.name)
+        assert inner == package.path.read_bytes()  # the package is in it, byte for byte
+
+    def test_a_refusal_that_is_mod_ios_own_is_not_sent_again(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio()
+        handle = fake.handle
+        def restricted(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/files"):
+                fake.requests.append(request)
+                return httpx.Response(403, json={"error": {"message": "upload restricted", "error_ref": 15024}})
+            return handle(request)
+
+        fake.client = httpx.Client(transport=httpx.MockTransport(restricted))
+        api = fake.api()
+        with pytest.raises(pm.ModioError, match="upload restricted"):
+            pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+        assert len([r for r in fake.requests if r.url.path.endswith("/files")]) == 1
+
+    def test_a_wrapper_that_is_refused_too_is_an_error(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio()
+        handle = fake.handle
+        def blocked(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/files"):
+                fake.requests.append(request)
+                return httpx.Response(403, text="<html><title>blocked</title></html>")
+            return handle(request)
+
+        fake.client = httpx.Client(transport=httpx.MockTransport(blocked))
+        api = fake.api()
+        with pytest.raises(pm.ModioError, match="403"):
+            pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+        assert len([r for r in fake.requests if r.url.path.endswith("/files")]) == 2  # plain, then wrapped, then it stops
+
     def test_an_update_uploads_the_file_and_edits_the_profile(self, tmp_path: Path) -> None:
         old, new = build_zip(tmp_path, version="1.0.0"), build_zip(tmp_path, version="1.1.0")
         fake = FakeModio({"acme-hello": TestThePlan().live(old)})
