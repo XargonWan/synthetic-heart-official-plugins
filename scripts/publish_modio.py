@@ -366,7 +366,9 @@ class Modio:
                 extra = json.dumps(error["errors"]) if error.get("errors") else ""
                 detail = f"{error.get('message', '')} [error_ref {error.get('error_ref', '?')}] {extra}".strip()
             except ValueError:
-                detail = response.text[:200]
+                # Not mod.io's own JSON (a CDN or firewall page, say): its visible text.
+                page = re.sub(r"(?is)<(script|style)\b.*?</\1>|<[^>]+>", " ", response.text)
+                detail = " ".join(page.split())[:400]
             hint = (
                 " (the token is missing, expired or revoked: make a new one)"
                 if response.status_code == 401

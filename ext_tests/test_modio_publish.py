@@ -308,6 +308,13 @@ class TestTheCalls:
             fake.api(token="s3cret-token").tag_options()
         assert "make a new one" in str(err.value) and "s3cret-token" not in str(err.value)
 
+    def test_a_page_that_is_not_json_is_shown_as_text(self) -> None:
+        page = "<html><head><title>Blocked</title><style>p{}</style></head><body><h1>Sorry</h1><p>Ray ID: abc123</p></body></html>"
+        client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403, text=page)))
+        with pytest.raises(pm.ModioError) as err:
+            pm.Modio("https://api.test/v1", 1, token="t", client=client).request("POST", "/x")
+        assert "Blocked Sorry Ray ID: abc123" in str(err.value) and "<" not in str(err.value)
+
     def test_the_rate_limit_is_waited_out(self) -> None:
         waits: list[int] = []
         calls = iter([429, 200])
