@@ -359,7 +359,8 @@ class Modio:
         if response.status_code >= 400:
             try:
                 error = response.json().get("error", {})
-                detail = f"{error.get('message', '')} {json.dumps(error.get('errors', ''))}".strip()
+                extra = json.dumps(error["errors"]) if error.get("errors") else ""
+                detail = f"{error.get('message', '')} [error_ref {error.get('error_ref', '?')}] {extra}".strip()
             except ValueError:
                 detail = response.text[:200]
             hint = (
