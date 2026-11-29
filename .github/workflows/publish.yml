@@ -85,18 +85,32 @@ jobs:
       - name: Publisher key
         if: github.event_name != 'pull_request'
         env:
-          KEY_B64: ${{ secrets.SYNTH_PUBLISHER_KEY }}
+          KEY_SECRET: ${{ secrets.SYNTH_PUBLISHER_KEY }}
         run: |
-          if [ -z "$KEY_B64" ]; then
-            echo "::error::the secret SYNTH_PUBLISHER_KEY is not set (base64 of the publisher key file)"
+          if [ -z "$KEY_SECRET" ]; then
+            echo "::error::the secret SYNTH_PUBLISHER_KEY is not set (the publisher key file, or its base64)"
             exit 1
           fi
           umask 077
-          # The secret is the key file as it is (a PEM) or its base64.
-          case "$KEY_B64" in
-            "-----BEGIN"*) printf '%s\n' "$KEY_B64" > "$RUNNER_TEMP/publisher.key" ;;
-            *) printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/publisher.key" ;;
-          esac
+          # The secret is the key file (a PEM) or its base64. A PEM pasted with leading blanks,
+          # CRLF line ends or on one line is put back in shape; nothing of it is ever printed.
+          python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ["KEY_SECRET"].replace("\r", "")
+          found = re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END \1-----", raw, re.S)
+          if found:
+              body = re.sub(r"\s+", "", found.group(2))
+              lines = [body[i : i + 64] for i in range(0, len(body), 64)]
+              label = found.group(1)
+              data = f"-----BEGIN {label}-----\n" + "\n".join(lines) + f"\n-----END {label}-----\n"
+          else:
+              try:
+                  data = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode()
+              except Exception:
+                  sys.exit(f"::error::SYNTH_PUBLISHER_KEY is neither a PEM nor the base64 of one (it is {len(raw)} characters long)")
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "publisher.key"), "w") as out:
+              out.write(data)
+          PY
           echo "SYNTH_PUBLISHER_KEY_FILE=$RUNNER_TEMP/publisher.key" >> "$GITHUB_ENV"
 
       # The extensions' own tests run against the Core's gateway, in the Core's environment.
