@@ -2,9 +2,9 @@ schema = 1
 
 [extension]
 id = "official/synth_dashboard"
-name = "Control Deck"
-version = "0.1.1"
-description = "The Dashboard: a knob, toggle and readout for every adjustable setting, with plugin switches and an agent prompt runner."
+name = "Dashboard"
+version = "0.2.0"
+description = "The Dashboard: a card for every installed extension, with the statistics it publishes, and the Core's own."
 author = "Scarlet-Raine"
 
 [compat]
@@ -16,8 +16,10 @@ function = "main"
 
 [provides.web]
 static = "web"
-# The Dashboard reads and writes the Core's settings through /api as the person, so it
-# needs the Core's origin. Without web.origin its pages are sandboxed and cannot.
+routes = true
+# The page asks this extension's own route (./api/overview) as the person using the
+# WebUI, which is why it needs the Core's origin: without it there is no session to send.
+# It never calls the Core's /api; what the Core knows reaches it through the gateway.
 same_origin = true
 
 [[provides.ui]]
@@ -28,4 +30,4 @@ icon = "🎛️"
 presentation = "frame"   # a whole view under the top bar, not a window
 
 [permissions]
-capabilities = ["log", "web.static", "web.origin"]
+capabilities = ["log", "web.static", "web.routes", "web.origin", "extensions.list", "stats.read"]
