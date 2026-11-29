@@ -385,11 +385,24 @@ class Modio:
         return {tag for group in data.get("data", []) for tag in group.get("tags", [])}
 
     def find_mod(self, name_id: str) -> dict[str, Any] | None:
-        data = self.request(
-            "GET", f"/games/{self.game}/mods", params={"name_id": name_id, "_limit": 1}
-        )
+        """The mod of that address. With a token it is looked up among the account's own mods:
+        a mod that has no file yet is not public, and the game's public list does not show it
+        (a first version of this looked there, did not find the mods whose upload had failed
+        and made a second one of each)."""
+        if self._token:
+            data = self.request(
+                "GET", "/me/mods", params={"game_id": self.game, "name_id": name_id, "_limit": 1}
+            )
+        else:
+            data = self.request(
+                "GET", f"/games/{self.game}/mods", params={"name_id": name_id, "_limit": 1}
+            )
         rows = data.get("data") or []
         return rows[0] if rows else None
+
+    def delete_mod(self, mod_id: int) -> None:
+        """Close a mod profile (mod.io keeps it; it can be removed for good on the website)."""
+        self.request("DELETE", f"/games/{self.game}/mods/{mod_id}")
 
     def create_mod(self, fields: list[tuple[str, str]], logo: bytes) -> dict[str, Any]:
         return self.request(
@@ -504,6 +517,13 @@ def apply(plan: Plan, api: Modio) -> None:
             print(f"  mod.io refused {KVP_FIELD}; trying {KVP_FIELD_ALTERNATIVE}, the other name its docs give")
             mod = api.create_mod(
                 [(KVP_FIELD_ALTERNATIVE if k == KVP_FIELD else k, v) for k, v in fields], logo
+            )
+        if mod.get("name_id") != plan.name_id:
+            # The address was taken: mod.io made another (official-zen1). Do not leave it.
+            api.delete_mod(mod["id"])
+            raise ModioError(
+                f"{plan.name_id} is taken: mod.io named the new mod {mod.get('name_id')!r}; it was closed. "
+                "Find the existing mod on the mod.io website (it may have no file yet) and publish again"
             )
         print(f"  created mod {mod['id']} ({mod.get('profile_url', '')})")
         if package.pictures:

@@ -214,6 +214,7 @@ class FakeModio:
 
     def __init__(self, mods: dict[str, dict[str, Any]] | None = None, status: int = 200) -> None:
         self.mods = mods or {}
+        self.created_name_id = ""
         self.requests: list[httpx.Request] = []
         self.status = status
         self.client = httpx.Client(transport=httpx.MockTransport(self.handle))
@@ -225,11 +226,14 @@ class FakeModio:
             return httpx.Response(self.status, json={"error": {"message": "nope"}})
         if request.method == "GET" and path.endswith("/tags"):
             return httpx.Response(200, json={"data": [{"name": "Interface", "tags": ["interface"]}]})
-        if request.method == "GET" and path.endswith("/mods"):
+        if request.method == "GET" and (path.endswith("/mods") or path.endswith("/me/mods")):
             row = self.mods.get(request.url.params["name_id"])
             return httpx.Response(200, json={"data": [row] if row else []})
         if request.method == "POST" and path.endswith("/mods"):
-            return httpx.Response(201, json={"id": 99, "profile_url": "https://mod.io/g/x/m/y"})
+            return httpx.Response(201, json={"id": 99, "name_id": self.created_name_id or "acme-hello",
+                                             "profile_url": "https://mod.io/g/x/m/y"})
+        if request.method == "DELETE":
+            return httpx.Response(204)
         return httpx.Response(200, json={"id": 1})
 
     def api(self, token: str = "tok") -> pm.Modio:
@@ -286,6 +290,29 @@ class TestTheCalls:
         api = fake.api()
         with pytest.raises(pm.ModioError, match="403"):
             pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+
+    def test_a_mod_with_no_file_yet_is_found_among_the_accounts_own_mods(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio({"acme-hello": {"id": 7, "name": "Hello", "name_id": "acme-hello", "tags": [], "modfile": None}})
+        api = fake.api()
+        mod = api.find_mod("acme-hello")
+        assert mod and mod["id"] == 7
+        assert any(r.url.path == "/v1/me/mods" and r.url.params["game_id"] == "14888" for r in fake.requests)
+        pm.apply(pm.plan_for(package, mod, api.tag_options()), api)
+        # no second mod: the file goes to the one that is there
+        assert [r.url.path for r in fake.requests if r.method == "POST"] == [
+            "/v1/games/14888/mods/7/files", "/v1/games/14888/mods/7"
+        ]
+
+    def test_a_mod_made_under_another_address_is_closed_not_left_behind(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio()
+        fake.created_name_id = "acme-hello1"  # what mod.io does when the address is taken
+        api = fake.api()
+        with pytest.raises(pm.ModioError, match="is taken"):
+            pm.apply(pm.plan_for(package, None, api.tag_options()), api)
+        assert [r.method for r in fake.requests if r.method in ("DELETE",)] == ["DELETE"]
+        assert not any(r.url.path.endswith("/files") for r in fake.requests)  # nothing was uploaded to it
 
     def test_an_update_uploads_the_file_and_edits_the_profile(self, tmp_path: Path) -> None:
         old, new = build_zip(tmp_path, version="1.0.0"), build_zip(tmp_path, version="1.1.0")
