@@ -40,11 +40,12 @@ else
   echo "WARNING: no publisher key at $KEY: the catalog will NOT be signed"
 fi
 
-# The packer needs only these three libraries, not SyntH's own dependencies. Python 3.12
+# The packer needs only these libraries, not SyntH's own dependencies (Pillow shrinks a
+# skin's preview that is bigger than a catalog picture may be). Python 3.12
 # is the version SyntH's image runs: packages with native code are tagged with it.
 run() {
   PYTHONPATH="$CORE" uv run --no-project --python 3.12 \
-    --with cryptography --with packaging --with httpx python "$@"
+    --with cryptography --with packaging --with httpx --with pillow python "$@"
 }
 
 rm -rf "$OUT"
