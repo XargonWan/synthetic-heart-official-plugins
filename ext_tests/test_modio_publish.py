@@ -247,11 +247,45 @@ class TestTheCalls:
         assert created.url.path == "/v1/games/14888/mods"
         body = created.content
         assert b'name="logo"' in body and b"PNG" in body and b'name="tags[]"' in body
-        assert b"acme-hello" in body and b"extension:acme/hello" in body
+        assert b"acme-hello" in body and b'name="metadata_kvp[]"' in body and b"synth:1" in body
         assert uploaded.url.path == "/v1/games/14888/mods/99/files"
         assert hashlib.md5(package.path.read_bytes()).hexdigest().encode() in uploaded.content
         assert b'"sha256":"' + package.sha256.encode() in uploaded.content  # the metadata the Core reads
         assert all(r.headers["authorization"] == "Bearer tok" for r in fake.requests)
+
+    def test_a_refused_key_value_field_is_tried_under_the_other_name_the_docs_give(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio()
+        handle = fake.handle
+
+        def picky(request: httpx.Request) -> httpx.Response:
+            if request.method == "POST" and request.url.path.endswith("/mods") and b'name="metadata_kvp[]"' in request.content:
+                fake.requests.append(request)
+                return httpx.Response(422, json={"error": {"message": "Validation Failed", "error_ref": 13009,
+                                                           "errors": {"metadatakvp.0": "invalid"}}})
+            return handle(request)
+
+        fake.client = httpx.Client(transport=httpx.MockTransport(picky))
+        api = fake.api()
+        pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+        creates = [r for r in fake.requests if r.method == "POST" and r.url.path == "/v1/games/14888/mods"]
+        assert len(creates) == 2
+        assert b'name="metadata[]"' in creates[1].content and b"synth:1" in creates[1].content
+        assert any(r.url.path.endswith("/mods/99/files") for r in fake.requests)  # and it went on to the file
+
+    def test_another_refusal_is_not_hidden(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio()
+        handle = fake.handle
+        fake.client = httpx.Client(
+            transport=httpx.MockTransport(
+                lambda r: httpx.Response(403, json={"error": {"message": "no"}})
+                if r.method == "POST" else handle(r)
+            )
+        )
+        api = fake.api()
+        with pytest.raises(pm.ModioError, match="403"):
+            pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
 
     def test_an_update_uploads_the_file_and_edits_the_profile(self, tmp_path: Path) -> None:
         old, new = build_zip(tmp_path, version="1.0.0"), build_zip(tmp_path, version="1.1.0")

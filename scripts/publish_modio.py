@@ -59,6 +59,10 @@ DESCRIPTION_MAX = 50_000
 #: One upload this big needs the multipart session API (not implemented: the largest
 #: package of the game is below it).
 UPLOAD_MAX = 500 * 1024 * 1024
+#: The required key-value pair of a new mod. The docs name its field both ``metadata_kvp[]``
+#: (the parameter table and the curl example) and ``metadata[]`` (its description and the
+#: endpoint that adds pairs); the first is tried, the second when mod.io refuses it.
+KVP_FIELD, KVP_FIELD_ALTERNATIVE, KVP_PAIR = "metadata_kvp[]", "metadata[]", "synth:1"
 LOGO_SIZE = (1280, 720)
 LOGO_BACKGROUND = (20, 22, 31)
 
@@ -478,7 +482,10 @@ def profile_fields(package: Package, tags: list[str], *, creating: bool) -> list
     fields += [("tags[]", t) for t in tags]
     if creating:
         fields.append(("name_id", mod_name_id(package.id)))
-        fields.append(("metadata_kvp[]", f"extension:{package.id}"))
+        # mod.io's docs make one key-value pair required on a new mod (keys: letters, digits,
+        # "_" and "-"; split on the first colon). What the package is lives in the file's
+        # metadata, so this one only marks the mod as a SyntH extension.
+        fields.append((KVP_FIELD, KVP_PAIR))
     return fields
 
 
@@ -486,7 +493,16 @@ def apply(plan: Plan, api: Modio) -> None:
     package = plan.package
     mod = plan.mod
     if mod is None:
-        mod = api.create_mod(profile_fields(package, plan.tags, creating=True), logo_of(package))
+        fields, logo = profile_fields(package, plan.tags, creating=True), logo_of(package)
+        try:
+            mod = api.create_mod(fields, logo)
+        except ModioError as exc:
+            if "metadatakvp" not in str(exc):
+                raise
+            print(f"  mod.io refused {KVP_FIELD}; trying {KVP_FIELD_ALTERNATIVE}, the other name its docs give")
+            mod = api.create_mod(
+                [(KVP_FIELD_ALTERNATIVE if k == KVP_FIELD else k, v) for k, v in fields], logo
+            )
         print(f"  created mod {mod['id']} ({mod.get('profile_url', '')})")
         if package.pictures:
             api.add_media(mod["id"], package.pictures)
