@@ -114,7 +114,8 @@ official channel; mod.io is where people find them, and **where anybody can publ
 ### Publishing from the pipeline
 
 After the release is published, the `main` run also runs `scripts/publish_modio.py dist`
-(`develop` does not, unless a manual run ticks **modio**: that is how the first upload is made).
+(a push to `develop` does not; a **manual run does, on any branch**, because **modio** is ticked by
+default: that is how the first upload is made).
 For each package it:
 
 - **creates** the mod the first time (name, summary and description from the manifest and
