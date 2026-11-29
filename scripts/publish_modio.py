@@ -414,18 +414,25 @@ class Modio:
         return {tag for group in data.get("data", []) for tag in group.get("tags", [])}
 
     def find_mod(self, name_id: str) -> dict[str, Any] | None:
-        """The mod of that address. With a token it is looked up among the account's own mods:
-        a mod that has no file yet is not public, and the game's public list does not show it
-        (a first version of this looked there, did not find the mods whose upload had failed
-        and made a second one of each)."""
+        """The mod of that address, including one that has no file yet.
+
+        Such a mod is not public (a new mod is "not accepted" until a file is uploaded), and
+        the game's public list does not show it: a first version of this looked only there, did
+        not find the mods whose upload had failed and made a second one of each. The status
+        filter shows them, but only to a game admin (mod.io answers 403 to anybody else);
+        /me/mods would too, but a personal access token is not allowed to read it."""
+        base = f"/games/{self.game}/mods"
         if self._token:
-            data = self.request(
-                "GET", "/me/mods", params={"game_id": self.game, "name_id": name_id, "_limit": 1}
-            )
-        else:
-            data = self.request(
-                "GET", f"/games/{self.game}/mods", params={"name_id": name_id, "_limit": 1}
-            )
+            try:
+                data = self.request(
+                    "GET", base, params={"name_id": name_id, "status-in": "0,1", "_limit": 1}
+                )
+                rows = data.get("data") or []
+                return rows[0] if rows else None
+            except ModioError as exc:
+                if exc.status != 403:
+                    raise
+        data = self.request("GET", base, params={"name_id": name_id, "_limit": 1})
         rows = data.get("data") or []
         return rows[0] if rows else None
 

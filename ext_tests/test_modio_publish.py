@@ -215,6 +215,7 @@ class FakeModio:
     def __init__(self, mods: dict[str, dict[str, Any]] | None = None, status: int = 200) -> None:
         self.mods = mods or {}
         self.created_name_id = ""
+        self.admin = True  # the token's account may filter by status
         self.requests: list[httpx.Request] = []
         self.status = status
         self.client = httpx.Client(transport=httpx.MockTransport(self.handle))
@@ -226,8 +227,12 @@ class FakeModio:
             return httpx.Response(self.status, json={"error": {"message": "nope"}})
         if request.method == "GET" and path.endswith("/tags"):
             return httpx.Response(200, json={"data": [{"name": "Interface", "tags": ["interface"]}]})
-        if request.method == "GET" and (path.endswith("/mods") or path.endswith("/me/mods")):
+        if request.method == "GET" and path.endswith("/mods"):
+            if "status-in" in request.url.params and not self.admin:
+                return httpx.Response(403, json={"error": {"message": "game admins only", "error_ref": 14000}})
             row = self.mods.get(request.url.params["name_id"])
+            if row and not row.get("modfile") and "status-in" not in request.url.params:
+                row = None  # a mod with no file is not public
             return httpx.Response(200, json={"data": [row] if row else []})
         if request.method == "POST" and path.endswith("/mods"):
             return httpx.Response(201, json={"id": 99, "name_id": self.created_name_id or "acme-hello",
@@ -291,18 +296,31 @@ class TestTheCalls:
         with pytest.raises(pm.ModioError, match="403"):
             pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
 
-    def test_a_mod_with_no_file_yet_is_found_among_the_accounts_own_mods(self, tmp_path: Path) -> None:
+    def test_a_mod_with_no_file_yet_is_found_so_no_second_one_is_made(self, tmp_path: Path) -> None:
         package = build_zip(tmp_path)
         fake = FakeModio({"acme-hello": {"id": 7, "name": "Hello", "name_id": "acme-hello", "tags": [], "modfile": None}})
         api = fake.api()
         mod = api.find_mod("acme-hello")
         assert mod and mod["id"] == 7
-        assert any(r.url.path == "/v1/me/mods" and r.url.params["game_id"] == "14888" for r in fake.requests)
+        assert fake.requests[0].url.params["status-in"] == "0,1"
         pm.apply(pm.plan_for(package, mod, api.tag_options()), api)
-        # no second mod: the file goes to the one that is there
+        # the file goes to the mod that is there
         assert [r.url.path for r in fake.requests if r.method == "POST"] == [
             "/v1/games/14888/mods/7/files", "/v1/games/14888/mods/7"
         ]
+
+    def test_an_account_that_is_not_game_admin_falls_back_to_the_public_list(self) -> None:
+        fake = FakeModio({"acme-hello": {"id": 7, "name_id": "acme-hello", "modfile": {"id": 1}}})
+        fake.admin = False
+        found = fake.api().find_mod("acme-hello")
+        assert found and found["id"] == 7
+        gets = [r for r in fake.requests if r.method == "GET"]
+        assert "status-in" in gets[0].url.params and "status-in" not in gets[1].url.params
+
+    def test_without_a_token_only_the_public_list_is_read(self) -> None:
+        fake = FakeModio()
+        pm.Modio("https://api.test/v1", 14888, api_key="K", client=fake.client).find_mod("x")
+        assert all("status-in" not in r.url.params for r in fake.requests)
 
     def test_a_mod_made_under_another_address_is_closed_not_left_behind(self, tmp_path: Path) -> None:
         package = build_zip(tmp_path)
