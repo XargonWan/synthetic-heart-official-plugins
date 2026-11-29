@@ -92,7 +92,11 @@ jobs:
             exit 1
           fi
           umask 077
-          printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/publisher.key"
+          # The secret is the key file as it is (a PEM) or its base64.
+          case "$KEY_B64" in
+            "-----BEGIN"*) printf '%s\n' "$KEY_B64" > "$RUNNER_TEMP/publisher.key" ;;
+            *) printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/publisher.key" ;;
+          esac
           echo "SYNTH_PUBLISHER_KEY_FILE=$RUNNER_TEMP/publisher.key" >> "$GITHUB_ENV"
 
       # The extensions' own tests run against the Core's gateway, in the Core's environment.

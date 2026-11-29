@@ -95,7 +95,7 @@ builds, unsigned.
 
 | What | Value |
 | --- | --- |
-| Secret `SYNTH_PUBLISHER_KEY` | the publisher key file, base64: `base64 -w0 ~/.config/synth/publisher.key` |
+| Secret `SYNTH_PUBLISHER_KEY` | the publisher key file, as it is (the PEM) or base64 (`base64 -w0 ~/.config/synth/publisher.key`) |
 | Variable `SYNTH_CORE_REF` (optional) | the SyntH ref to build from, for example `refactor/plugin-system` until it is merged; default `develop` / `main` |
 | Secret `MODIO_ACCESS_TOKEN` | a mod.io token with the *write* scope, see [mod.io](#modio) |
 | Variables `MODIO_API_URL`, `MODIO_GAME_ID` (optional) | default: the game's own address and id (14888) |
