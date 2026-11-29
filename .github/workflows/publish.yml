@@ -10,10 +10,9 @@ name: publish
 # assets are replaced. The version of each extension is in the manifest inside its zip
 # and in the catalog. A pull request only builds (unsigned) to prove the build works.
 #
-# The `main` channel is also published on mod.io (https://mod.io/g/synthetic-heart): one mod
-# per extension, created the first time and updated when its version changes
-# (scripts/publish_modio.py). A manual run does it too, whatever the branch ("modio", on by
-# default: untick it to publish the release only). A push to `develop` does not.
+# Both channels are also published on mod.io (https://mod.io/g/synthetic-heart): one mod per
+# extension, created the first time and updated when its version changes
+# (scripts/publish_modio.py). A manual run can leave it out by unticking "modio".
 
 on:
   push:
@@ -23,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       modio:
-        description: Publish on mod.io too (a push to develop never does; a manual run does unless this is unticked)
+        description: Publish on mod.io too (a push always does; untick to publish the release only)
         type: boolean
         default: true
   # The packer is in the SyntH repository: a push there can ask for a rebuild
@@ -158,7 +157,7 @@ jobs:
       # it does turn the run red, so it is noticed. Nothing is changed for a version that is
       # already there. Set up: the secret MODIO_ACCESS_TOKEN (see README, "mod.io").
       - name: Publish on mod.io
-        if: github.event_name != 'pull_request' && (steps.channel.outputs.branch == 'main' || inputs.modio)
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.modio)
         env:
           MODIO_ACCESS_TOKEN: ${{ secrets.MODIO_ACCESS_TOKEN }}
           MODIO_API_URL: ${{ vars.MODIO_API_URL }}
