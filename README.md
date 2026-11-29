@@ -97,11 +97,91 @@ builds, unsigned.
 | --- | --- |
 | Secret `SYNTH_PUBLISHER_KEY` | the publisher key file, base64: `base64 -w0 ~/.config/synth/publisher.key` |
 | Variable `SYNTH_CORE_REF` (optional) | the SyntH ref to build from, for example `refactor/plugin-system` until it is merged; default `develop` / `main` |
+| Secret `MODIO_ACCESS_TOKEN` | a mod.io token with the *write* scope, see [mod.io](#modio) |
+| Variables `MODIO_API_URL`, `MODIO_GAME_ID` (optional) | default: the game's own address and id (14888) |
 
 The publisher key is the one secret here: keep it out of every repository and back it up. A
 lost or leaked key means every installation must be told about a new one.
 
 Locally: `SYNTH_CORE=~/gits/Synthetic_Heart scripts/build_release.sh` writes `dist/`.
+
+## mod.io
+
+The same extensions are published on the game's page, **https://mod.io/g/synthetic-heart**, one
+mod per extension (`official/zen` is `official-zen`). The release above stays the signed,
+official channel; mod.io is where people find them, and **where anybody can publish their own**.
+
+### Publishing from the pipeline
+
+After the release is published, the `main` run also runs `scripts/publish_modio.py dist`
+(`develop` does not, unless a manual run ticks **modio**: that is how the first upload is made).
+For each package it:
+
+- **creates** the mod the first time (name, summary and description from the manifest and
+  `guide.md`, a 16:9 picture made from the icon, or a skin's preview, the category tags);
+- **uploads the zip as the active file** when the manifest's `version` is not the live one: a
+  version already on mod.io is never replaced, so, as for the release, **bump `version`** for any
+  change that ships. The same version with other bytes is reported as a warning, not uploaded;
+- rewrites the profile (description, capabilities shown, tags) with that new version.
+
+```bash
+# what it would do, changing nothing (a read-only key is enough)
+MODIO_API_KEY=<the game's key> uv run --no-project --with httpx --with pillow --with markdown \
+    python scripts/publish_modio.py dist --dry-run
+# the real thing
+MODIO_ACCESS_TOKEN=<token> uv run --no-project --with httpx --with pillow --with markdown \
+    python scripts/publish_modio.py dist [--only official/zen]
+```
+
+**Set up once.** Writing needs an account's OAuth 2 token (the game's API key only reads): on your
+mod.io account's *API access* page create an access token with the **write** scope and store it
+as the repository secret `MODIO_ACCESS_TOKEN`. The account that owns the token owns the mods. It
+lasts one year at most: a run that answers `401` says so, make a new one. Publishing is under the
+[mod.io terms](https://mod.io/terms), which every description links to.
+
+**Files over 100 MB** (`vox_kitten`, `telegram`) go up in one request, which mod.io takes up to
+500 MB; its multipart session API is not used.
+
+### Categories
+
+mod.io shows a mod under the **tags** the game defines. The script derives them from what the
+manifest `provides`, so an extension needs to declare nothing, and a third party's is classified
+the same way:
+
+| Tag | When | Official extensions |
+| --- | --- | --- |
+| `interface` | provides a user-facing interface (chat platform, API) | `discord`, `fluxer`, `matrix`, `openai_api`, `telegram`, `telegram_bot` |
+| `engine` | an engine kind, an endpoint, or a wire protocol for external endpoints | `auris_vosk`, `gemini_live`, `protocol_fish`, `protocol_harmony`, `vox_kitten`, `zen` |
+| `skin` | provides skins | `skin_miku`, `skin_riko` |
+| `riftvessel` | provides a Rift Vessel connector | none yet |
+| `karada` | subscribes to Karada's frames (draws or carries the avatar: VRM, Inochi2D adapters to come) | none yet |
+| `generic` | anything else: a page, a window, actions | `radio_host`, `synth_dashboard`, `synth_stage` |
+| `grillo` | a G.R.I.L.L.O. plugin: no extension can be one yet | none |
+
+A tag the game does not define is left off with a warning (the script reads the game's list
+every run). **Tags are defined in the game's mod.io dashboard**, not through the
+API, so the maintainers keep that list in step with this table. At the time of writing the
+game's *collection* tags have `skin` and `karada` but its *mod* tags do not.
+
+### For other developers: publish your own
+
+Anybody can put an extension on the game page. SyntH users add the page once, in
+**Plugins > Repositories > Add mod.io** (no address to type: the game is one), and everything
+published shows up in their Catalog.
+
+1. Build your package (the [template](#start-from-the-template) does it) and run
+   `scripts/publish_modio.py` on the directory that holds `synth-repo.json` and your zip, with
+   your own token. Run it again after each version bump: it creates the mod first, then
+   updates it. It reads everything from the package, so it needs nothing from this repository.
+2. What makes a mod an extension for SyntH is the **file's metadata**: a JSON object with the
+   `id`, `version`, `sha256` of the zip, `core_api`, `platform` and `capabilities`. The script
+   writes it. A zip uploaded by hand on the website has none, and SyntH does not list it.
+3. Rules the Core's mod.io repository applies: the namespace **`official/` is reserved** (the
+   official extensions are installed from the signed official repository); the **first**
+   publisher of an extension id keeps it (a later mod with the same id is ignored); and nothing
+   from mod.io is trusted: it is signed by nobody, so SyntH asks for a confirmation on every
+   install, the SHA-256 in the metadata only proves the file is the one listed, and installing
+   grants nothing (the operator grants the capabilities the manifest declares).
 
 ## Writing an extension
 

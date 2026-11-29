@@ -66,5 +66,8 @@ red.
 The pipeline (`.github/workflows/publish.yml`) builds every extension and publishes each as
 `official-<name>.zip` in the rolling release of its branch (`latest-develop` for `develop`,
 `latest` for `main`), with the signed catalog. Bump `version` in the manifest for any change
-that ships: an installed version is never replaced by the same number. Do not commit built
-packages or catalogs here, and never the publisher key.
+that ships: an installed version is never replaced by the same number. The `main` pipeline
+also publishes each extension on mod.io (`scripts/publish_modio.py`, see the README): same
+rule, a version that is already there is left alone. The category tags come from what the
+manifest `provides`; add a new extension to `EXPECTED` in `ext_tests/test_modio_publish.py`.
+Do not commit built packages or catalogs here, and never the publisher key or a mod.io token.

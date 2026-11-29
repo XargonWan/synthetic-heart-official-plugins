@@ -9,6 +9,10 @@ name: publish
 # The release is not versioned per update: its tag moves to the newest commit and its
 # assets are replaced. The version of each extension is in the manifest inside its zip
 # and in the catalog. A pull request only builds (unsigned) to prove the build works.
+#
+# The `main` channel is also published on mod.io (https://mod.io/g/synthetic-heart): one mod
+# per extension, created the first time and updated when its version changes
+# (scripts/publish_modio.py). `develop` does not, unless a manual run ticks "modio".
 
 on:
   push:
@@ -16,6 +20,11 @@ on:
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      modio:
+        description: Publish on mod.io too (a develop run does not, unless this is ticked)
+        type: boolean
+        default: false
   # The packer is in the SyntH repository: a push there can ask for a rebuild
   # with  POST /repos/<owner>/<repo>/dispatches  {"event_type": "core-updated",
   # "client_payload": {"branch": "develop"}}.
@@ -143,3 +152,22 @@ jobs:
           gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
             [ -e "dist/$name" ] || gh release delete-asset "$TAG" "$name" --yes
           done
+
+      # After the release, so a mod.io problem (an expired token) never holds the release back;
+      # it does turn the run red, so it is noticed. Nothing is changed for a version that is
+      # already there. Set up: the secret MODIO_ACCESS_TOKEN (see README, "mod.io").
+      - name: Publish on mod.io
+        if: github.event_name != 'pull_request' && (steps.channel.outputs.branch == 'main' || inputs.modio)
+        env:
+          MODIO_ACCESS_TOKEN: ${{ secrets.MODIO_ACCESS_TOKEN }}
+          MODIO_API_URL: ${{ vars.MODIO_API_URL }}
+          MODIO_GAME_ID: ${{ vars.MODIO_GAME_ID }}
+        run: |
+          if [ -z "$MODIO_ACCESS_TOKEN" ]; then
+            echo "::warning::the secret MODIO_ACCESS_TOKEN is not set: nothing is published on mod.io"
+            exit 0
+          fi
+          # SVG icons are drawn with cairo (librsvg is the fallback) for the mod's picture.
+          sudo apt-get install -y --no-install-recommends librsvg2-bin libcairo2 >/dev/null
+          uv run --no-project --python 3.12 --with httpx --with pillow --with markdown --with cairosvg \
+            python scripts/publish_modio.py dist
