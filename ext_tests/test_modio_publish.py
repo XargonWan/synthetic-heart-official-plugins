@@ -396,6 +396,10 @@ class TestTheCalls:
         pm.apply(pm.plan_for(new, api.find_mod("acme-hello"), api.tag_options()), api)
         posts = [r.url.path for r in fake.requests if r.method == "POST"]
         assert posts == ["/v1/games/14888/mods/7/files", "/v1/games/14888/mods/7"]
+        edit = [r for r in fake.requests if r.url.path == "/v1/games/14888/mods/7"][0]
+        # mod.io answers 415 to an urlencoded form here
+        assert edit.headers["content-type"].startswith("multipart/form-data")
+        assert b'name="tags[]"' in edit.content and b'name="summary"' in edit.content
 
     def test_an_unchanged_extension_makes_no_write(self, tmp_path: Path) -> None:
         package = build_zip(tmp_path)

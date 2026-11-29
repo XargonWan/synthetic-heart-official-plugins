@@ -446,7 +446,10 @@ class Modio:
         )
 
     def edit_mod(self, mod_id: int, fields: list[tuple[str, str]]) -> dict[str, Any]:
-        return self.request("POST", f"/games/{self.game}/mods/{mod_id}", data=form(fields))
+        # Edit Mod only takes multipart/form-data (it answers 415 to a urlencoded form), even
+        # with no file in it: a (None, value) part is a plain field in a multipart body.
+        parts = [(key, (None, value)) for key, value in fields]
+        return self.request("POST", f"/games/{self.game}/mods/{mod_id}", files=parts)
 
     def add_media(self, mod_id: int, pictures: tuple[bytes, ...]) -> None:
         files = {f"image{n}": (f"screenshot{n}.png", raw, "image/png") for n, raw in enumerate(pictures, 1)}
