@@ -35,12 +35,12 @@ the newest commit and whose assets are replaced:
 A release holds:
 
 ```
-official-<name>.zip    one extension (a zip with its code and libraries; the version is in its manifest)
+official-<name>.zip    one extension (a zip with its code and libraries; the version is its manifest's newest changelog entry)
 synth-repo.json        the catalog: every extension with its version, SHA-256, size, platform, capabilities
 synth-repo.json.sig    the Ed25519 signature over the exact bytes of the catalog
 ```
 
-The version of an extension is its own (in `synth-extension.toml` inside the zip and in the
+The version of an extension is its own (the newest `[[changelog]]` entry of its `synth-extension.toml`, inside the zip, and in the
 catalog); the release does not carry one.
 
 ## Use it
@@ -117,9 +117,13 @@ For each package it:
 
 - **creates** the mod the first time (name, summary and description from the manifest and
   `guide.md`, a 16:9 picture made from the icon, or a skin's preview, the category tags);
-- **uploads the zip as the active file** when the manifest's `version` is not the live one: a
-  version already on mod.io is never replaced, so, as for the release, **bump `version`** for any
-  change that ships. The same version with other bytes is reported as a warning, not uploaded;
+- **uploads the zip as the active file** when the version (the newest `[[changelog]]` entry of
+  the manifest) is not the live one: a version already on mod.io is never replaced, so, as for
+  the release, **add a changelog entry with a higher version** for any change that ships. The
+  notes of that entry become the file's changelog on mod.io and "What is new" on the page, and
+  the hash of the package's source files travels in the file's metadata. The same version with
+  other source files is reported as a warning, not uploaded (a rebuild whose bundled libraries
+  differ is not a change);
 - rewrites the profile (description, capabilities shown, tags) with that new version.
 
 ```bash
