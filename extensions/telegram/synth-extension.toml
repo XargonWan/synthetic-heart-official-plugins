@@ -58,7 +58,7 @@ description = "International format, used by the login panel."
 type = "bool"
 label = "Use the synth avatar"
 description = "Set the synth avatar as this account's profile picture (visible to all your contacts)."
-default = false
+default = true
 
 [config.TELEGRAM_BACKLOG_MAX_AGE_SECONDS]
 type = "int"
