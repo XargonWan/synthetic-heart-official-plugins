@@ -87,7 +87,7 @@ builds, unsigned.
 4. `scripts/verify_release.py` refuses to go on unless the catalog verifies with this
    repository's `public.key` and every file matches it.
 5. It moves the rolling tag to the commit, creates or updates the release, uploads the
-   assets (replacing the old ones, deleting those no longer built).
+   assets (replacing the old ones; `scripts/prune_release.py` deletes those no longer built).
 
 **Set up once** (repository settings):
 
