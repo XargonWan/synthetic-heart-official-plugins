@@ -68,6 +68,24 @@ jobs:
           path: synth-core
           persist-credentials: false
 
+      # Say it in the run's summary when the SyntH ref has no extension platform: the usual cause
+      # is that it is not merged into the Core's default branch yet, and the fix is a repository
+      # variable, which the bare "No module named core.extensions" does not hint at.
+      - name: Check the SyntH ref has the extension platform
+        env:
+          REF: ${{ vars.SYNTH_CORE_REF || steps.channel.outputs.core_ref }}
+        run: |
+          if [ ! -f synth-core/core/extensions/manifest.py ]; then
+            msg="The SyntH ref \`$REF\` has no extension platform (core/extensions), so nothing can be packed or tested. Set the repository VARIABLE \`SYNTH_CORE_REF\` (Settings > Secrets and variables > Actions > Variables) to the SyntH branch that has it, for example \`refactor/plugin-system\` until it is merged into develop, then run the workflow again."
+            echo "::error title=SyntH ref without the extension platform::$msg"
+            {
+              echo "## Build stopped: the SyntH ref has no extension platform"
+              echo
+              echo "$msg"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
       - uses: astral-sh/setup-uv@v6
 
       - name: Publisher key
@@ -75,8 +93,16 @@ jobs:
         env:
           KEY_B64: ${{ secrets.SYNTH_PUBLISHER_KEY }}
         run: |
+          problem() {
+            echo "::error title=Publisher key::$1"
+            {
+              echo "## Not published: $2"
+              echo
+              echo "$3"
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
           if [ -z "$KEY_B64" ]; then
-            echo "::error::the secret SYNTH_PUBLISHER_KEY is not set (base64 of the publisher key file)"
+            problem "the secret SYNTH_PUBLISHER_KEY is not set" "the publisher key is missing" "The repository SECRET \`SYNTH_PUBLISHER_KEY\` is not set (Settings > Secrets and variables > Actions > Secrets). Put in it the publisher key file, or its base64 (\`base64 -w0 <key file>\`). Without it the catalog cannot be signed, and SyntH refuses an unsigned catalog from this repository."
             exit 1
           fi
           umask 077
