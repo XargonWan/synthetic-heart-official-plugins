@@ -7,6 +7,7 @@ gateway. They catch the mistakes an agent (or a tired human) makes before they s
 from __future__ import annotations
 
 import ast
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -41,3 +42,19 @@ def test_nothing_imports_the_core(manifest: Path) -> None:
                 assert name.split(".")[0] not in FORBIDDEN, (
                     f"{path.name} imports {name}: an extension talks to the Core only through synth_sdk"
                 )
+
+
+@pytest.mark.parametrize("manifest", SOURCES, ids=lambda p: p.parent.name)
+def test_the_version_is_not_written_in_the_extension_table(manifest: Path) -> None:
+    raw = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    assert "version" not in raw["extension"], (
+        "the version is the newest [[changelog]] entry, not a key of [extension]"
+    )
+
+
+@pytest.mark.parametrize("manifest", SOURCES, ids=lambda p: p.parent.name)
+def test_the_newest_changelog_entry_is_the_version(manifest: Path) -> None:
+    parsed = load_manifest(manifest)
+    assert parsed.changelog, "the manifest has no [[changelog]]"
+    assert parsed.version == parsed.changelog[0].version
+    assert all(entry.notes for entry in parsed.changelog)

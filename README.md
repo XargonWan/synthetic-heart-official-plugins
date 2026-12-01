@@ -66,7 +66,7 @@ it) and give it something like:
 > Declare only the capabilities you really use. If the API cannot do what is needed, stop and
 > tell me which API is missing instead of working around it.
 >
-> **Deliver:** the manifest (id, version `0.1.0`, `experimental = true`, `[config.*]` for each
+> **Deliver:** the manifest (id, a `[[changelog]]` whose newest entry `0.1.0` is the version, `experimental = true`, `[config.*]` for each
 > setting, `sensitive = true` for secrets), `ext_main.py`, the pure parts in `convert.py`,
 > a `guide.md` for the person installing it, an `icon.svg`, and tests in `ext_tests/`: a real
 > extension process behind the real gateway and a **fake of the outside service**. Run
@@ -138,8 +138,8 @@ Then **Plugins > Catalog > your extension > Install**, and **grant** what its ma
 declares. Its settings appear in the extension's page; its log lines are tagged with its id
 in **Logs**.
 
-**The edit loop.** Change the code, **bump `version` in the manifest** (an installed version
-is never replaced by the same number), run `scripts/build_release.sh`, then **Update** in
+**The edit loop.** Change the code, **add a `[[changelog]]` entry at the top of the manifest** (a higher
+version, today's date, a few notes; an installed version is never replaced by the same number), run `scripts/build_release.sh`, then **Update** in
 the Catalog (or `... cli update yourname/hello`). The installer keeps the previous version:
 **Roll back** is one click (or `cli rollback`).
 

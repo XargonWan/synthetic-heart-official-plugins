@@ -5,11 +5,21 @@ schema = 1
 # organisation); it is also what a person sees in the catalog.
 id = "yourname/hello"
 name = "Hello"
-version = "0.1.0"
 description = "A tiny example: it greets in the log, counts its own starts and publishes a statistic."
 author = "Your Name"
 # Keep this while the extension is unfinished: the store shows a disclaimer.
 experimental = true
+
+# The version of the extension is the newest entry of this list, the first one: there is no
+# version key above. Every change that ships adds an entry AT THE TOP (a higher version, today's
+# date, a few lines on what changed); the pipeline refuses a changed extension whose version was
+# not raised, and the notes are shown to people in the catalog and on mod.io.
+[[changelog]]
+version = "0.1.0"
+date = "2026-12-01"
+notes = [
+    "First release: greets in the log, counts its own starts and publishes a statistic.",
+]
 
 [compat]
 # The Core API versions this extension was written for.

@@ -40,7 +40,7 @@ libraries it needs, built into `lib/`.
 
 ```
 extensions/<name>/
-  synth-extension.toml   id, version, [compat], [entry], [permissions], [config.*]
+  synth-extension.toml   id, [[changelog]] (the version), [compat], [entry], [permissions], [config.*]
   ext_main.py            async def main(ctx): runs until ctx.stopping is set
   convert.py             pure functions (parse, shape): the part worth unit tests
   guide.md               setup guide shown in the WebUI (keep it short: the pane is small)
@@ -65,6 +65,8 @@ every extension.
 
 1. `scripts/test.sh` is green.
 2. `scripts/local_install.sh` installs your package from a local repository.
-3. `version` is bumped in the manifest for any change that ships: an installed version is
-   never replaced by the same number.
+3. A change that ships adds a `[[changelog]]` entry at the TOP of the manifest (higher `version`,
+   today's `date`, a few `notes`): the version of an extension is its newest entry, there is no
+   `version` key in `[extension]`, and an installed version is never replaced by the same number.
+   The pipeline refuses a changed extension whose version was not raised.
 4. `experimental = true` while it is unfinished.
