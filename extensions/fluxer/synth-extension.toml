@@ -3,10 +3,23 @@ schema = 1
 [extension]
 id = "official/fluxer"
 name = "Fluxer Bot"
-version = "0.1.0"
 description = "Chat with SyntH on a Fluxer instance (a Discord-compatible, self-hostable chat platform)."
 author = "XargonWan"
 experimental = true
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-12-01"
+notes = [
+    "Name the author of every extension.",
+]
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Chat with SyntH on a Fluxer instance (a Discord-compatible, self-hostable chat platform).",
+]
 
 [compat]
 core_api = ">=0.1,<1"

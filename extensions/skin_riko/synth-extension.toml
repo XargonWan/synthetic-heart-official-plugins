@@ -3,9 +3,15 @@ schema = 1
 [extension]
 id = "official/skin_riko"
 name = "Riko (skin)"
-version = "0.1.0"
 description = "Riko, the fox-eared digital person of Rayen (VRM model by Little Forest)."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Riko, the fox-eared digital person of Rayen (VRM model by Little Forest).",
+]
 
 [compat]
 core_api = ">=0.1,<1"

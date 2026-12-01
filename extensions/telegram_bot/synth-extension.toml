@@ -3,9 +3,23 @@ schema = 1
 [extension]
 id = "official/telegram_bot"
 name = "Telegram Bot"
-version = "0.1.1"
 description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.2"
+date = "2026-12-01"
+notes = [
+    "Passes who first said a forwarded message to the model, and a forwarded or captioned voice note is not taken for speech.",
+    "The experimental flag follows the new definition.",
+]
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-11-27"
+notes = [
+    "Published before this changelog existed; the history is in the repository.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

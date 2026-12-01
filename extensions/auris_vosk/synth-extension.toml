@@ -3,9 +3,15 @@ schema = 1
 [extension]
 id = "official/auris_vosk"
 name = "Vosk speech recognition"
-version = "0.1.1"
 description = "Local, offline speech-to-text with Vosk: runs on the CPU, no account and no cloud."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-11-27"
+notes = [
+    "Published before this changelog existed; the history is in the repository.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

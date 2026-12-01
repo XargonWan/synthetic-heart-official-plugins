@@ -3,9 +3,15 @@ schema = 1
 [extension]
 id = "official/zen"
 name = "Zen LLM Engine"
-version = "0.1.1"
 description = "Connect SyntH to the Zen LLM Engine, a free browser-driven engine that talks to AI chat sites, so you can use SyntH without any API key."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-11-27"
+notes = [
+    "Published before this changelog existed; the history is in the repository.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

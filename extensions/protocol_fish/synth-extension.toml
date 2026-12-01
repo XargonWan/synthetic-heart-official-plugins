@@ -3,9 +3,22 @@ schema = 1
 [extension]
 id = "official/protocol_fish"
 name = "Fish Audio protocol"
-version = "0.1.0"
 description = "Lets SyntH use Fish Audio's cloud text-to-speech, with its voice catalogue."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-12-01"
+notes = [
+    "Name the author of every extension.",
+]
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Lets SyntH use Fish Audio's cloud text-to-speech, with its voice catalogue.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

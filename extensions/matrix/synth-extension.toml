@@ -3,10 +3,24 @@ schema = 1
 [extension]
 id = "official/matrix"
 name = "Matrix"
-version = "0.1.0"
 description = "Talk to SyntH in Matrix rooms (matrix.org or your own homeserver), with threads, replies, files and typing."
 author = "XargonWan"
 experimental = true
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-12-01"
+notes = [
+    "Redefined what is experimental and what is not.",
+    "Name the author of every extension.",
+]
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Talk to SyntH in Matrix rooms (matrix.org or your own homeserver), with threads, replies, files and typing.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

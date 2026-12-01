@@ -3,9 +3,22 @@ schema = 1
 [extension]
 id = "official/openai_api"
 name = "OpenAI API"
-version = "0.1.0"
 description = "Talk to SyntH from any OpenAI-compatible client: models, chat completions and completions, with standard SSE streaming."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-12-01"
+notes = [
+    "Name the author of every extension.",
+]
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Talk to SyntH from any OpenAI-compatible client: models, chat completions and completions, with standard SSE streaming.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

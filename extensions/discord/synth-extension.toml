@@ -3,9 +3,22 @@ schema = 1
 [extension]
 id = "official/discord"
 name = "Discord Bot"
-version = "0.2.0"
 description = "Chat with SyntH on Discord: servers, channels, threads and direct messages, with files, replies, reactions and the synth avatar, and talk to it in a voice channel."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.2.1"
+date = "2026-12-01"
+notes = [
+    "Redefined what is experimental and what is not.",
+]
+
+[[changelog]]
+version = "0.2.0"
+date = "2026-11-28"
+notes = [
+    "Published before this changelog existed; the history is in the repository.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

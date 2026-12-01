@@ -3,9 +3,15 @@ schema = 1
 [extension]
 id = "official/skin_miku"
 name = "Hatsune Miku (skin)"
-version = "0.1.0"
 description = "Hatsune Miku, a virtual singer (VRM model by rurune)."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Hatsune Miku, a virtual singer (VRM model by rurune).",
+]
 
 [compat]
 core_api = ">=0.1,<1"

@@ -3,9 +3,22 @@ schema = 1
 [extension]
 id = "official/radio_host"
 name = "AzuraCast Radio DJ"
-version = "0.1.0"
 description = "Turns the synth into the live DJ of an AzuraCast station: it comments between songs on air and answers questions about what is playing."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-12-01"
+notes = [
+    "Name the author of every extension.",
+]
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-11-27"
+notes = [
+    "First release: Turns the synth into the live DJ of an AzuraCast station: it comments between songs on air and answers questions about what is playing.",
+]
 
 [compat]
 core_api = ">=0.1,<1"

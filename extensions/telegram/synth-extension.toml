@@ -3,9 +3,24 @@ schema = 1
 [extension]
 id = "official/telegram"
 name = "Telegram (user account)"
-version = "0.1.1"
 description = "Chat and take voice calls through a Telegram user account (Telethon)."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.1.2"
+date = "2026-12-01"
+notes = [
+    "Passes who first said a forwarded message to the model, and a forwarded or captioned voice note is not taken for speech.",
+    "The synth's avatar is on by default.",
+    "The experimental flag follows the new definition.",
+]
+
+[[changelog]]
+version = "0.1.1"
+date = "2026-11-27"
+notes = [
+    "Published before this changelog existed; the history is in the repository.",
+]
 
 [compat]
 core_api = ">=0.1,<1"
