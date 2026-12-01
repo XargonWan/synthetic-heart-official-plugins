@@ -1,0 +1,10 @@
+# The extensions a fresh SyntH installs on its own from this repository, one id per line.
+# The build fails if an id here is not among the extensions.
+official/openai_api
+official/fluxer
+official/telegram_bot
+official/zen
+official/protocol_harmony
+official/protocol_fish
+official/vox_kitten
+official/auris_vosk

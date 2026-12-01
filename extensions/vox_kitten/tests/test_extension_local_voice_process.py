@@ -1,4 +1,4 @@
-"""The two local voice extensions as real processes with their real libraries and models.
+"""The local voice extension and the local hearing one as real processes with their real libraries and models.
 
 Slow and online: the libraries are built from the local ``uv`` cache and the models are
 downloaded (about 30 MB and 50 MB). Set ``SYNTH_TEST_NETWORK=1`` to run them. KittenTTS
@@ -33,14 +33,20 @@ from core.extensions.protocols import attach_protocols
 from core.extensions.sandbox import RuntimeLayout, SandboxPolicy
 from core.extensions.supervisor import RestartPolicy, Supervisor
 from ext_tests import ROOT
-from ext_tests.test_extension_protocols import FakeHost, endpoint
+from ext_tests.support.protocols import FakeHost, endpoint
 from tests.support.waiting import wait_until
 from tests.test_extensions_endpoints import FakePort
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("SYNTH_TEST_NETWORK") != "1",
-    reason="downloads real libraries and models: set SYNTH_TEST_NETWORK=1",
-)
+# It needs a speech recognition extension to hear what this one says: it runs where the repository holds one.
+HEARING = ROOT / "extensions" / "auris_vosk"
+
+pytestmark = [
+    pytest.mark.skipif(
+        os.environ.get("SYNTH_TEST_NETWORK") != "1",
+        reason="downloads real libraries and models: set SYNTH_TEST_NETWORK=1",
+    ),
+    pytest.mark.skipif(not HEARING.is_dir(), reason="no speech recognition extension here to hear it"),
+]
 
 
 def build_lib(tmp_path_factory: pytest.TempPathFactory, manifest_path: Path) -> Path:

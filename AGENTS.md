@@ -58,13 +58,38 @@ tests, and the sources and the build script of any file it ships (a client built
 Nothing of it lives at the repository's root or in another extension's folder. What only builds
 the shipped files goes in the extension's `.packignore` (one path per line) so it is not packed.
 
+## The repository does not know its extensions
+
+The repository is a structure: **nothing at its level names an extension.** Someone clones it to
+make their own, with their own extensions and none of ours, and everything must still build and
+pass. So:
+
+- `ext_tests/`, `scripts/`, `conftest.py` and the workflow **discover** the extensions
+  (`extensions/*/synth-extension.toml`); they never list them, count them or expect one to exist.
+  No `EXPECTED = {...}` of names, no `SKINS = {...}`, no `extensions/<name>` path in them.
+- What is true of **one** extension (its categories, its manifest, its protocol, its pages, its
+  models) is tested in **that extension's** `tests/`, which goes away with it. A test that needs
+  another extension skips when that one is absent.
+- `ext_tests/` checks only what holds for *any* extension (an author is named, a category is a tag
+  of the game, a protocol extension asks for its capability) and what the repository itself does
+  (the release build, the pruning, the mod.io publishing), against fixtures it builds itself.
+- What really is a decision of the repository's owner is **data**, not code: the catalog's name is
+  `NAME` at the top of `scripts/build_release.sh`, and `defaults.txt` lists what a fresh SyntH
+  installs on its own. **Only the official repository may have default installs**: SyntH refuses
+  them from any other. A clone (a non-official repository) changes `NAME` and **deletes
+  `defaults.txt`**; the build then passes no `--default-install`.
+- An extension that has something to build brings an executable `build.sh` in its folder (listed in
+  its `.packignore`); the release build runs it. The build script knows no extension's tooling.
+
+Check before you push: delete an extension, or add an empty one that follows the manifest, and run
+the tests. If anything but that extension's own tests changes, the repository was not agnostic.
+
 ## Tests
 
 Test against a real process and a **fake of the outside service** (a fake chat server, a
 fake client library), driving the extension through the gateway. The tests live **inside the
 extension**, in `extensions/<name>/tests/` (with the fakes only it uses), so the extension is
-self-contained; they are not shipped in the package. `ext_tests/` holds only checks that span
-several extensions (authorship, skins, the protocols) and helpers they share. `extensions/gemini_live/tests/` shows how.
+self-contained; they are not shipped in the package. `ext_tests/` holds only checks that hold for any extension and helpers they share (see above). `extensions/discord/tests/` shows how.
 They run against a SyntH checkout (`SYNTH_CORE`), whose gateway and helpers they use. Check a test can fail: break the code and watch it go
 red.
 
@@ -76,5 +101,5 @@ The pipeline (`.github/workflows/publish.yml`) builds every extension and publis
 that ships: an installed version is never replaced by the same number. The `main` pipeline
 also publishes each extension on mod.io (`scripts/publish_modio.py`, see the README): same
 rule, a version that is already there is left alone. The category tags come from what the
-manifest `provides`; add a new extension to `EXPECTED` in `ext_tests/test_modio_publish.py`.
+manifest `provides`; there is nothing to register: a new extension is found by itself.
 Do not commit built packages or catalogs here, and never the publisher key or a mod.io token.

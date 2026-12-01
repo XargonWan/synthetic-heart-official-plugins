@@ -19,7 +19,6 @@ and what a fresh installation installs its defaults from.
 | `official/skin_miku` | Hatsune Miku skin (VRM by rurune; files only, shown in the Skins tab; see its `readme.txt` for the model's terms) | no |
 | `official/skin_riko` | Riko skin (VRM by Little Forest; files only, shown in the Skins tab) | no |
 | `official/discord` | Discord bot interface: servers, channels, threads, DMs, files, replies, reactions, voice channels and calls, classic or held by a Live engine such as `gemini_live` | no |
-| `official/gemini_live` | Gemini Live engine: real-time voice conversations held by the model (needs a Gemini API key; untested against the real API) | no |
 | `official/matrix` | Matrix interface (rooms, threads, replies, files) | no |
 | `official/radio_host` | AzuraCast Radio DJ: the synth speaks between songs on your station (needs ffmpeg) | no |
 
@@ -160,7 +159,7 @@ the same way:
 | Tag | When | Official extensions |
 | --- | --- | --- |
 | `interface` | provides a user-facing interface (chat platform, API) | `discord`, `fluxer`, `matrix`, `openai_api`, `telegram`, `telegram_bot` |
-| `engine` | an engine kind, an endpoint, or a wire protocol for external endpoints | `auris_vosk`, `gemini_live`, `protocol_fish`, `protocol_harmony`, `vox_kitten`, `zen` |
+| `engine` | an engine kind, an endpoint, or a wire protocol for external endpoints | `auris_vosk`, `protocol_fish`, `protocol_harmony`, `vox_kitten`, `zen` |
 | `skin` | provides skins | `skin_miku`, `skin_riko` |
 | `riftvessel` | provides a Rift Vessel connector | none yet |
 | `karada` | subscribes to Karada's frames (draws or carries the avatar: VRM, Inochi2D adapters to come) | none yet |
@@ -219,7 +218,7 @@ git remote add origin git@github.com:YOU/my-synth-extensions.git && git push -u 
 ```
 
 To contribute to **this** repository instead, branch from `develop` and add your folder to
-`extensions/` (and to `EXTENSIONS` in `scripts/build_release.sh`).
+`extensions/`; the build and the tests find it by themselves (add its id to `defaults.txt` only if a fresh SyntH should install it).
 
 ### Ask a coding agent to write one
 

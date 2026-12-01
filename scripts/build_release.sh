@@ -15,15 +15,38 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE="${SYNTH_CORE:?set SYNTH_CORE to a checkout of the SyntH repository}"
 OUT="${1:-$ROOT/dist}"
+# The name of this repository's catalog and of its packages (official-<name>.zip).
+NAME="official"
 KEY="${SYNTH_PUBLISHER_KEY_FILE:-$HOME/.config/synth/publisher.key}"
 
-# What is published, and what a fresh SyntH installs on its own.
-EXTENSIONS=(openai_api fluxer telegram_bot discord zen telegram radio_host protocol_harmony protocol_fish matrix vox_kitten auris_vosk skin_miku skin_riko)
-DEFAULTS=(official/openai_api official/fluxer official/telegram_bot official/zen official/protocol_harmony official/protocol_fish official/vox_kitten official/auris_vosk)
+# What is published: every extension in extensions/. What a fresh SyntH installs on its own is
+# listed in defaults.txt (one extension id per line). Nothing here names an extension.
+EXTENSIONS=()
+for manifest in "$ROOT"/extensions/*/synth-extension.toml; do
+  [ -f "$manifest" ] && EXTENSIONS+=("$(basename "$(dirname "$manifest")")")
+done
+[ ${#EXTENSIONS[@]} -gt 0 ] || { echo "no extension in $ROOT/extensions"; exit 1; }
+
+DEFAULTS=()
+if [ -f "$ROOT/defaults.txt" ]; then
+  while IFS= read -r line; do
+    line="${line%%#*}"; line="${line//[[:space:]]/}"
+    [ -n "$line" ] && DEFAULTS+=("$line")
+  done < "$ROOT/defaults.txt"
+fi
+default_args=()
+[ ${#DEFAULTS[@]} -gt 0 ] && default_args=(--default-install "${DEFAULTS[@]}")
+
+# An extension that has files to build says how in its own build.sh (listed in its .packignore).
+for name in "${EXTENSIONS[@]}"; do
+  if [ -x "$ROOT/extensions/$name/build.sh" ]; then
+    echo "building $name"
+    "$ROOT/extensions/$name/build.sh"
+  fi
+done
 
 sources=()
 for name in "${EXTENSIONS[@]}"; do
-  [ -f "$ROOT/extensions/$name/synth-extension.toml" ] || { echo "no extension $name in $ROOT/extensions"; exit 1; }
   sources+=("$ROOT/extensions/$name")
 done
 
@@ -43,8 +66,8 @@ run() {
 }
 
 rm -rf "$OUT"
-run -m core.extensions.cli release "${sources[@]}" --out "$OUT" --name official \
-  "${sign[@]}" --default-install "${DEFAULTS[@]}"
+run -m core.extensions.cli release "${sources[@]}" --out "$OUT" --name "$NAME" \
+  "${sign[@]}" "${default_args[@]}"
 
 if [ ${#sign[@]} -gt 0 ]; then
   run "$ROOT/scripts/verify_release.py" "$OUT" "$ROOT/public.key"

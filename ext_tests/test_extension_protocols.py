@@ -1,40 +1,23 @@
-"""The protocol extensions (Harmony, Fish) and the way the Core lets an extension provide one.
+"""The protocol extensions (whichever the repository holds) and the way the Core lets an extension provide one.
 
-Three layers: the Core side (a protocol appears while its extension is connected, operations
-are sent to it, the rest fall back to the base protocol, audio travels as files), the two
-extensions' own logic (against a fake HTTP service), and one real extension process.
+Two layers: every protocol extension's manifest, and the Core side (a protocol appears while its
+extension is connected, operations are sent to it, the rest fall back to the base protocol, audio
+travels as files). The protocols' own logic is tested in the extensions' own folders.
 """
 
 from __future__ import annotations
 
 import asyncio
-import base64
-import importlib
-import json
-import shutil
-import subprocess
-import sys
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 import pytest_asyncio
-from aiohttp import web
 
-from core.external_endpoints.adapters.base import (
-    BaseProtocolAdapter,
-    ChatResponse,
-    ModelInfo,
-)
-from core.external_endpoints.models import EndpointProtocol, ExternalEndpoint
-from core.external_endpoints.preset_registry import load_presets
 from core.extensions.api import register_core_api
 from core.extensions.gateway import Gateway
 from core.extensions.grants import MemoryGrantStore
-from core.extensions.interfaces import InterfacePorts, register_interface_api
-from core.extensions.launcher import Launcher
 from core.extensions.manifest import (
     Manifest,
     Permissions,
@@ -45,93 +28,31 @@ from core.extensions.manifest import (
 )
 from core.extensions.media import MediaBridge
 from core.extensions.memory_ports import (
-    MemoryInterfaceHost,
-    MemoryMessaging,
     memory_ports,
 )
 from core.extensions.protocols import CAP_PROTOCOL, attach_protocols
-from core.extensions.sandbox import RuntimeLayout, SandboxPolicy
-from core.extensions.supervisor import RestartPolicy, Supervisor
-from tests.support.waiting import wait_until
 from tests.test_extensions_gateway import Client, Env
 from tests.test_extensions_interface_extras import answering
-from tests.test_extensions_runtime import Harness
+from ext_tests import ROOT
+from ext_tests.support.protocols import FakeHost, endpoint
 
-ROOT = Path(__file__).resolve().parent.parent
-HARMONY_DIR = ROOT / "extensions" / "protocol_harmony"
-FISH_DIR = ROOT / "extensions" / "protocol_fish"
-
-
-def load(directory: Path, names: tuple[str, ...]) -> dict[str, Any]:
-    """Import an extension's modules the way its process does, then forget them: names
-    like ``harmony`` and ``fish`` are too generic to leave in ``sys.modules``."""
-    sys.path.insert(0, str(directory))
-    try:
-        return {n: importlib.import_module(n) for n in names}
-    finally:
-        sys.path.remove(str(directory))
-        for n in names:
-            sys.modules.pop(n, None)
-
-
-harmony = load(HARMONY_DIR, ("harmony",))["harmony"]
-fish = load(FISH_DIR, ("fish",))["fish"]
-
-
-def endpoint(protocol: str, **kw: Any) -> ExternalEndpoint:
-    base: dict[str, Any] = dict(
-        id=1,
-        name="ep",
-        display_label="ep",
-        protocol=EndpointProtocol(protocol),
-        base_url="https://api.example.org/v1",
-        api_key_enc=None,
-        enabled=True,
-        capabilities={},
-        subsystem_map={},
-        available_models=[],
-        default_model="m1",
-        probe_status="never",
-        last_probe_at=None,
-        extra_config={"timeout": 5},
-    )
-    base.update(kw)
-    return ExternalEndpoint(**base)
-
-
-# --------------------------------------------------------------------------- manifests
+PROTOCOL_DIRS = sorted(
+    p
+    for p in (ROOT / "extensions").glob("*/")
+    if (p / "synth-extension.toml").is_file()
+    and load_manifest(p / "synth-extension.toml").provides.protocols
+)
 
 
 class TestManifests:
-    @pytest.mark.parametrize("directory", [HARMONY_DIR, FISH_DIR])
+    @pytest.mark.parametrize("directory", PROTOCOL_DIRS, ids=lambda d: d.name)
     def test_the_extensions_declare_their_protocol_and_the_key_grant(
         self, directory: Path
     ) -> None:
         manifest = load_manifest(directory / "synth-extension.toml")
-        (protocol,) = manifest.provides.protocols
-        assert protocol.name == directory.name.removeprefix("protocol_")
+        assert manifest.provides.protocols
         assert CAP_PROTOCOL in manifest.permissions.capabilities
         assert (directory / "guide.md").is_file() and (directory / "icon.svg").is_file()
-
-    def test_harmony_answers_only_what_is_not_openai_shaped(self) -> None:
-        (protocol,) = load_manifest(
-            HARMONY_DIR / "synth-extension.toml"
-        ).provides.protocols
-        assert protocol.base == "openai"
-        assert set(protocol.ops) == {"models", "tts", "stt"}
-
-    def test_fish_is_a_voice_provider_without_chat_or_base(self) -> None:
-        (protocol,) = load_manifest(
-            FISH_DIR / "synth-extension.toml"
-        ).provides.protocols
-        assert protocol.base == "" and "chat" not in protocol.ops
-        assert {
-            "tts",
-            "list_speakers",
-            "fetch_model_detail",
-            "parse_model_id_from_url",
-        } <= set(protocol.ops)
-
     @pytest.mark.parametrize(
         "body, expect",
         [
@@ -153,60 +74,8 @@ class TestManifests:
             parse_manifest_text(text)
         assert expect in str(info.value)
 
-    def test_the_presets_still_name_the_two_protocols(self) -> None:
-        presets = {p["provider_id"]: p for p in load_presets()}
-        assert presets["fish_audio"]["protocol"] == "fish"
-        assert presets["fish_audio"]["category"] == "tts"
-        assert presets["harmonyai"]["protocol"] == "harmony"
-
 
 # ------------------------------------------------------------------------ the Core side
-
-
-class FakeHost:
-    def __init__(self, builtin: set[str] | None = None) -> None:
-        self.factories: dict[str, Callable[[Any, str], Any]] = {}
-        self._builtin = builtin or {"openai", "custom"}
-        self.base_calls: list[tuple[str, tuple[Any, ...]]] = []
-        self.factories["openai"] = lambda ep, key: FakeBase(self, ep, key)
-
-    def builtin(self, name: str) -> bool:
-        return name in self._builtin
-
-    def factory_of(self, name: str) -> Callable[[Any, str], Any] | None:
-        return self.factories.get(name)
-
-    def register(self, name: str, factory: Callable[[Any, str], Any]) -> None:
-        self.factories[name] = factory
-
-    def unregister(self, name: str) -> None:
-        self.factories.pop(name, None)
-
-
-class FakeBase(BaseProtocolAdapter):
-    """The Core's base-protocol adapter: records what it was asked."""
-
-    def __init__(self, host: FakeHost, ep: Any, key: str) -> None:
-        self.host, self.ep, self.key = host, ep, key
-
-    async def chat_completion(self, messages, model=None, stream=False, **kwargs):
-        self.host.base_calls.append(("chat", (messages, model)))
-        return ChatResponse(content="from the core", model=model or "")
-
-    async def list_models(self) -> list[ModelInfo]:
-        self.host.base_calls.append(("models", ()))
-        return [ModelInfo(id="base", name="Base")]
-
-    async def probe_capabilities(self, models=None):
-        self.host.base_calls.append(("capabilities", ()))
-        return {"cortex": True}
-
-    async def health_check(self) -> bool:
-        return True
-
-    async def ping_test(self, model=None, timeout=15.0, models=None):
-        self.host.base_calls.append(("ping", (model,)))
-        return True, "pong"
 
 
 def manifest(
@@ -478,475 +347,3 @@ class TestOperations:
         await rig.env.close()
         with pytest.raises(ValueError, match="is not running"):
             factory(endpoint("harmony"), "k")
-
-
-# ------------------------------------------------------ the extensions' own logic
-
-
-REAL_CLIENT = httpx.AsyncClient
-
-
-def mock_client(
-    monkeypatch: pytest.MonkeyPatch,
-    module: Any,
-    handler: Callable[[httpx.Request], httpx.Response],
-) -> list[httpx.Request]:
-    """Route the extension's HTTP calls to ``handler`` and record the requests."""
-    seen: list[httpx.Request] = []
-
-    def wrapped(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        return handler(request)
-
-    real = REAL_CLIENT
-    monkeypatch.setattr(
-        module.httpx,
-        "AsyncClient",
-        lambda *a, **kw: real(
-            transport=httpx.MockTransport(wrapped), timeout=kw.get("timeout")
-        ),
-    )
-    return seen
-
-
-HARMONY_MODELS = {
-    "data": [
-        {
-            "model_id": "kitten",
-            "display_name": "Kitten TTS",
-            "model_type": "tts",
-            "input_modalities": ["text"],
-            "output_modalities": ["audio"],
-            "speech_options": {"languages": [{"code": "EN", "name": "English"}, "IT"]},
-        },
-        {
-            "model_id": "whisper",
-            "model_type": "stt",
-            "capabilities": {"supportsVision": True},
-        },
-        {
-            "model_id": "chat",
-            "input_modalities": ["text", "image"],
-            "output_modalities": ["text"],
-        },
-        {"name": "no id"},
-    ]
-}
-
-
-class TestHarmony:
-    @pytest.mark.asyncio
-    async def test_the_model_listing_maps_rich_descriptors_to_subsystems(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        seen = mock_client(
-            monkeypatch, harmony, lambda r: httpx.Response(200, json=HARMONY_MODELS)
-        )
-        models = await harmony.Harmony(
-            {"base_url": "https://h.example/v1"}, "KEY"
-        ).models()
-        by_id = {m["id"]: m for m in models}
-        assert set(by_id) == {"kitten", "whisper", "chat"}
-        assert by_id["kitten"]["name"] == "Kitten TTS"
-        assert by_id["kitten"]["capabilities"] == {"vox": True}
-        assert by_id["kitten"]["languages"] == [
-            {"code": "EN", "name": "English"},
-            {"code": "IT", "name": "IT"},
-        ]
-        assert by_id["whisper"]["capabilities"] == {
-            "auris": True,
-            "supportsvision": True,
-            "vision": True,
-        }
-        assert by_id["chat"]["capabilities"] == {"cortex": True, "vision": True}
-        assert str(seen[0].url) == "https://h.example/v1/models"
-        assert seen[0].headers["authorization"] == "Bearer KEY"
-
-    @pytest.mark.asyncio
-    async def test_paths_follow_the_base_url_shape(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        seen = mock_client(monkeypatch, harmony, lambda r: httpx.Response(404, json={}))
-        await harmony.Harmony({"base_url": "https://h.example"}, "K").models()
-        assert [str(r.url) for r in seen] == [
-            "https://h.example/v1/models",
-            "https://h.example/models",
-        ]
-
-    @pytest.mark.asyncio
-    async def test_an_unreachable_endpoint_invents_nothing_an_empty_one_gets_a_placeholder(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def down(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectError("refused")
-
-        mock_client(monkeypatch, harmony, down)
-        assert (
-            await harmony.Harmony({"base_url": "https://h.example/v1"}, "K").models()
-            == []
-        )
-        mock_client(
-            monkeypatch, harmony, lambda r: httpx.Response(200, json={"data": []})
-        )
-        placeholder = await harmony.Harmony(
-            {"base_url": "https://h.example/v1"}, "K"
-        ).models()
-        assert [m["id"] for m in placeholder] == ["default"]
-
-    @pytest.mark.asyncio
-    async def test_speech_is_json_with_a_mode_and_comes_back_base64(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        audio = b"\xff\xfbmp3-bytes"
-        seen = mock_client(
-            monkeypatch,
-            harmony,
-            lambda r: httpx.Response(
-                200, json={"data": base64.b64encode(audio).decode()}
-            ),
-        )
-        got = await harmony.Harmony({"base_url": "https://h.example/v1"}, "K").tts(
-            "Ciao", "v1", {"model": "kitten", "language": "IT", "sample_rate": 22050}
-        )
-        assert got == audio
-        body = json.loads(seen[0].content)
-        assert body == {
-            "model": "kitten",
-            "input": "Ciao",
-            "mode": "single_speaker_tts",
-            "output_options": {"format": "mp3", "sample_rate": 22050},
-            "language": "IT",
-            "voice": "v1",
-        }
-        assert str(seen[0].url) == "https://h.example/v1/audio/speech"
-
-    @pytest.mark.asyncio
-    async def test_an_unsupported_language_is_retried_once_in_a_supported_one(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        audio = b"clip"
-        calls: list[dict[str, Any]] = []
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            body = json.loads(request.content)
-            calls.append(body)
-            if body.get("language") == "XX":
-                return httpx.Response(
-                    200,
-                    json={
-                        "object": "error",
-                        "message": "The model `m` only supports the following languages: ZH, EN, JA.",
-                    },
-                )
-            return httpx.Response(200, json={"data": base64.b64encode(audio).decode()})
-
-        mock_client(monkeypatch, harmony, handler)
-        got = await harmony.Harmony({"base_url": "https://h.example/v1"}, "K").tts(
-            "hi", None, {"model": "m", "language": "XX"}
-        )
-        assert got == audio
-        assert [c.get("language") for c in calls] == ["XX", "EN"]
-
-    @pytest.mark.asyncio
-    async def test_speech_and_transcription_need_a_model(self) -> None:
-        client = harmony.Harmony({"base_url": "https://h.example/v1"}, "K")
-        assert await client.tts("x", None, {}) is None
-        assert await client.stt(b"a", {}) is None
-
-    @pytest.mark.asyncio
-    async def test_transcription_sends_base64_audio_and_reads_the_text(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        seen = mock_client(
-            monkeypatch, harmony, lambda r: httpx.Response(200, json={"text": "ciao"})
-        )
-        text = await harmony.Harmony({"base_url": "https://h.example/v1"}, "K").stt(
-            b"\x00\x01", {"model": "whisper", "get_language": True}
-        )
-        assert text == "ciao"
-        body = json.loads(seen[0].content)
-        assert body == {
-            "model": "whisper",
-            "input_audio": base64.b64encode(b"\x00\x01").decode(),
-            "get_language": True,
-        }
-
-    def test_a_base_url_is_required(self) -> None:
-        with pytest.raises(harmony.HarmonyError):
-            harmony.Harmony({"base_url": ""}, "K")
-
-    def test_the_fallback_language_only_comes_from_an_error_that_lists_them(
-        self,
-    ) -> None:
-        pick = harmony.pick_fallback_language
-        error = {
-            "error": "x",
-            "message": "only supports the following languages: ZH, JA.",
-        }
-        assert pick(error, "XX") == "ZH"
-        assert pick(error, "ja") is None  # already supported: something else failed
-        assert pick({"data": "ok"}, "XX") is None and pick("junk", "XX") is None
-
-
-class TestFish:
-    @pytest.mark.asyncio
-    async def test_speech_uses_the_reference_id_schema_and_the_model_header(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        seen = mock_client(
-            monkeypatch, fish, lambda r: httpx.Response(200, content=b"fake-audio")
-        )
-        client = fish.Fish(
-            {
-                "base_url": "https://api.fish.audio/v1/tts",
-                "extra_config": {
-                    "tts_model": "s2.1-pro-free",
-                    "tts_output_format": "wav",
-                    "tts_reference_id": "abc123",
-                },
-            },
-            "fa_test",
-        )
-        assert await client.tts("Ciao", None, {}) == b"fake-audio"
-        assert str(seen[0].url) == "https://api.fish.audio/v1/tts"
-        assert json.loads(seen[0].content) == {
-            "text": "Ciao",
-            "format": "wav",
-            "reference_id": "abc123",
-        }
-        assert seen[0].headers["authorization"] == "Bearer fa_test"
-        assert seen[0].headers["model"] == "s2.1-pro-free"
-
-    @pytest.mark.asyncio
-    async def test_defaults_an_explicit_voice_and_an_unknown_format(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        seen = mock_client(
-            monkeypatch, fish, lambda r: httpx.Response(200, content=b"a")
-        )
-        await fish.Fish({"base_url": ""}, "k").tts("Hi", "voice-42", {"format": "ogg"})
-        body = json.loads(seen[0].content)
-        assert body["reference_id"] == "voice-42" and body["format"] == "wav"
-        assert seen[0].headers["model"] == fish.DEFAULT_MODEL
-        assert str(seen[0].url) == fish.DEFAULT_BASE_URL
-
-    @pytest.mark.asyncio
-    async def test_a_failed_request_is_none(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        mock_client(monkeypatch, fish, lambda r: httpx.Response(402, text="no credit"))
-        assert await fish.Fish({"base_url": ""}, "k").tts("Hi", None, {}) is None
-
-    def test_the_catalogue_and_the_url_parser(self) -> None:
-        assert "s2.1-pro-free" in [m["id"] for m in fish.models()]
-        assert all(m["capabilities"] == {"vox": True} for m in fish.models())
-        parse = fish.parse_model_id_from_url
-        assert parse("abc123") == "abc123"
-        assert parse("https://fish.audio/app/text-to-speech/?modelId=xyz") == "xyz"
-        assert parse("https://fish.audio/model/tail") == "tail"
-        assert parse("") is None
-
-    @pytest.mark.asyncio
-    async def test_voices_are_listed_by_tier_without_duplicates(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def handler(request: httpx.Request) -> httpx.Response:
-            if request.url.params.get("self") == "true":
-                return httpx.Response(
-                    200,
-                    json={
-                        "items": [
-                            {"_id": "mine", "title": "Mine"},
-                            {"_id": "dup", "title": "Dup"},
-                        ]
-                    },
-                )
-            return httpx.Response(
-                200,
-                json={
-                    "items": [
-                        {"_id": "pub", "title": "Public", "languages": ["it"]},
-                        {"_id": "dup", "title": "Dup"},
-                    ]
-                },
-            )
-
-        seen = mock_client(monkeypatch, fish, handler)
-        voices = await fish.Fish(
-            {
-                "base_url": "https://api.fish.audio/v1/tts",
-                "extra_config": {
-                    "manual_voices": [
-                        {"reference_id": "dup", "title": "Manual"},
-                        "junk",
-                    ]
-                },
-            },
-            "k",
-        ).list_speakers()
-        assert [(v["reference_id"], v["tier"]) for v in voices] == [
-            ("dup", 1),
-            ("mine", 2),
-            ("pub", 3),
-        ]
-        assert voices[0]["title"] == "Manual" and voices[2]["language"] == "it"
-        assert {str(r.url).split("?")[0] for r in seen} == {
-            "https://api.fish.audio/model"
-        }
-
-    @pytest.mark.asyncio
-    async def test_a_voice_is_described_for_adding_by_url(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        mock_client(
-            monkeypatch,
-            fish,
-            lambda r: httpx.Response(
-                200, json={"_id": "v9", "title": "Nine", "languages": ["en"]}
-            ),
-        )
-        detail = await fish.Fish({"base_url": ""}, "k").fetch_model_detail("v9")
-        assert detail == {"reference_id": "v9", "title": "Nine", "language": "en"}
-        mock_client(monkeypatch, fish, lambda r: httpx.Response(404, text="no"))
-        assert await fish.Fish({"base_url": ""}, "k").fetch_model_detail("v9") is None
-
-    def test_a_key_is_required_to_synthesise(self) -> None:
-        with pytest.raises(fish.FishError):
-            fish.Fish({"base_url": ""}, "").need_key()
-
-
-# ------------------------------------------------------------ a real extension process
-
-
-@pytest.fixture(scope="session")
-def harmony_lib(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    uv = shutil.which("uv")
-    if uv is None:
-        pytest.skip("uv is needed to build the extension's lib/")
-    target = tmp_path_factory.mktemp("harmony_lib") / "lib"
-    done = subprocess.run(
-        [uv, "pip", "install", "--offline", "--target", str(target), "httpx>=0.27"],
-        capture_output=True,
-        text=True,
-    )
-    if done.returncode != 0:
-        pytest.skip(f"cannot build lib/ offline: {done.stderr.strip()[-200:]}")
-    return target
-
-
-class FakeHarmonyService:
-    def __init__(self) -> None:
-        self.requests: list[tuple[str, dict[str, Any], str]] = []
-        self._runner: web.AppRunner | None = None
-        self.base = ""
-
-    async def start(self) -> None:
-        app = web.Application()
-        app.router.add_get("/v1/models", self._models)
-        app.router.add_post("/v1/audio/speech", self._speech)
-        app.router.add_post("/v1/audio/transcriptions", self._transcribe)
-        self._runner = web.AppRunner(app)
-        await self._runner.setup()
-        site = web.TCPSite(self._runner, "127.0.0.1", 0)
-        await site.start()
-        port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]  # noqa: SLF001
-        self.base = f"http://127.0.0.1:{port}/v1"
-
-    async def stop(self) -> None:
-        if self._runner:
-            await self._runner.cleanup()
-
-    async def _models(self, request: web.Request) -> web.Response:
-        self.requests.append(("models", {}, request.headers.get("Authorization", "")))
-        return web.json_response(HARMONY_MODELS)
-
-    async def _speech(self, request: web.Request) -> web.Response:
-        body = await request.json()
-        self.requests.append(("speech", body, request.headers.get("Authorization", "")))
-        return web.json_response({"data": base64.b64encode(b"HARMONY-AUDIO").decode()})
-
-    async def _transcribe(self, request: web.Request) -> web.Response:
-        body = await request.json()
-        self.requests.append(("stt", body, request.headers.get("Authorization", "")))
-        heard = base64.b64decode(body["input_audio"]).decode("utf-8", "replace")
-        return web.json_response({"text": f"heard: {heard}"})
-
-
-@pytest.mark.asyncio
-async def test_a_harmony_endpoint_works_end_to_end_through_the_real_extension(
-    tmp_path: Path, harmony_lib: Path
-) -> None:
-    service = FakeHarmonyService()
-    await service.start()
-    ports, grants = memory_ports(), MemoryGrantStore()
-    gateway = Gateway(grants=grants)
-    register_core_api(gateway, ports)
-    layout = RuntimeLayout(tmp_path / "extensions")
-    media = MediaBridge(
-        data_dir=layout.data_dir,
-        uid=lambda ext: None,
-        inbound_root=tmp_path / "media",
-        resolve_outbound=lambda raw: (None, "refused"),
-    )
-    register_interface_api(
-        gateway, InterfacePorts(MemoryInterfaceHost(), MemoryMessaging(), media)
-    )
-    host = FakeHost()
-    attach_protocols(gateway, host, media)
-    launcher = Launcher(gateway, layout, SandboxPolicy(drop_privileges=False))
-    supervisor = Supervisor(
-        launcher,
-        RestartPolicy(
-            initial_delay=0.05,
-            max_delay=0.1,
-            max_failures=3,
-            hello_timeout=10.0,
-            stop_grace=1.0,
-            term_wait=0.5,
-        ),
-    )
-    harness = Harness(layout, gateway, grants, ports, launcher, supervisor)
-    try:
-        manifest_ = load_manifest(HARMONY_DIR / "synth-extension.toml")
-        directory = layout.install_dir(manifest_.id)
-        directory.mkdir(parents=True)
-        for name in ("ext_main.py", "harmony.py"):
-            shutil.copy(HARMONY_DIR / name, directory / name)
-        (directory / "lib").symlink_to(harmony_lib)
-        grants.grant(manifest_.id, *manifest_.permissions.capabilities)
-        supervisor.register(manifest_)
-        await supervisor.start(manifest_.id)
-        await wait_until(lambda: "harmony" in host.factories, 20)
-
-        adapter = host.factories["harmony"](
-            endpoint("harmony", base_url=service.base, extra_config={"timeout": 5}),
-            "SECRET-KEY",
-        )
-        models = await adapter.list_models()
-        assert {m.id for m in models} == {"kitten", "whisper", "chat"}
-        assert next(m for m in models if m.id == "kitten").capabilities == {"vox": True}
-
-        assert (
-            await adapter.generate_tts("Ciao", None, model="kitten") == b"HARMONY-AUDIO"
-        )
-        assert (
-            await adapter.transcribe_audio(b"hello there", "audio/wav", model="whisper")
-            == "heard: hello there"
-        )
-
-        # the key reached Harmony as a bearer token, and no leftover files remain
-        assert {auth for _, _, auth in service.requests} == {"Bearer SECRET-KEY"}
-        assert [kind for kind, _, _ in service.requests] == ["models", "speech", "stt"]
-        data_dir = layout.data_dir(manifest_.id)
-        assert (
-            list((data_dir / "inbox").glob("*")) == []
-            if (data_dir / "inbox").exists()
-            else True
-        )
-        assert harness.stderr == [] or all(
-            "Traceback" not in line for _, line in harness.stderr
-        )
-    finally:
-        await supervisor.stop_all()
-        await gateway.close_all()
-        await service.stop()

@@ -1,4 +1,5 @@
-"""The skin extensions are files only, and ship a complete VRM skin."""
+"""The skin extensions (whichever the repository holds) are files only, ship a complete VRM skin,
+and are published without being installed by default."""
 
 from __future__ import annotations
 
@@ -9,27 +10,34 @@ import pytest
 from core.extensions.manifest import load_manifest
 from ext_tests import ROOT
 
-SKINS = {"skin_miku": "Miku", "skin_riko": "Riko"}
+SKINS = sorted(
+    p.name
+    for p in (ROOT / "extensions").glob("*/")
+    if (p / "synth-extension.toml").is_file()
+    and load_manifest(p / "synth-extension.toml").kind == "skins"
+)
 
 
-@pytest.mark.parametrize("ext,skin", sorted(SKINS.items()))
-def test_a_skin_extension_has_no_process_and_one_vrm_skin(ext: str, skin: str) -> None:
+@pytest.mark.parametrize("ext", SKINS)
+def test_a_skin_extension_has_no_process_and_vrm_skins(ext: str) -> None:
     base = ROOT / "extensions" / ext
     manifest = load_manifest(base / "synth-extension.toml")
-    assert manifest.kind == "skins" and manifest.entry is None
+    assert manifest.entry is None
     assert manifest.permissions.capabilities == ()
-    (provided,) = manifest.provides.skins
-    assert (provided.name, provided.type) == (skin, "vrm")
-    folder = base / provided.path
-    assert any(folder.glob("*.vrm")), "the skin needs its model"
-    assert json.loads((folder / "persona.json").read_text(encoding="utf-8"))["name"]
-    assert (folder / "preview.png").is_file()
+    assert manifest.provides.skins
+    for provided in manifest.provides.skins:
+        assert provided.type == "vrm"
+        folder = base / provided.path
+        assert any(folder.glob("*.vrm")), "the skin needs its model"
+        assert json.loads((folder / "persona.json").read_text(encoding="utf-8"))["name"]
+        assert (folder / "preview.png").is_file()
 
 
-def test_the_skins_are_published_but_not_installed_by_default() -> None:
-    script = (ROOT / "scripts" / "build_release.sh").read_text(encoding="utf-8")
-    extensions = next(l for l in script.splitlines() if l.startswith("EXTENSIONS="))
-    defaults = next(l for l in script.splitlines() if l.startswith("DEFAULTS="))
-    for ext in SKINS:
-        assert ext in extensions
-        assert f"official/{ext}" not in defaults
+def test_the_skins_are_not_installed_by_default() -> None:
+    defaults_file = ROOT / "defaults.txt"
+    defaults = {
+        line.split("#")[0].strip()
+        for line in (defaults_file.read_text(encoding="utf-8").splitlines() if defaults_file.is_file() else [])
+    }
+    skins = {load_manifest(ROOT / "extensions" / ext / "synth-extension.toml").id for ext in SKINS}
+    assert not skins & defaults
