@@ -4,8 +4,7 @@
 #   SYNTH_CORE=~/gits/Synthetic_Heart scripts/build_release.sh [OUTPUT_DIR]
 #
 # The extensions' sources are in this repository (extensions/). The packer (core/extensions)
-# and the Stage client's sources (frontend/) are in the SyntH repository, checked out at
-# SYNTH_CORE. The output directory (default: dist/) is exactly what the release carries:
+# is in the SyntH repository, checked out at SYNTH_CORE. The output directory (default: dist/) is exactly what the release carries:
 #   official-<name>.zip   one package per extension (its version is in its manifest)
 #   synth-repo.json       the catalog: every package with its SHA-256, size and platform
 #   synth-repo.json.sig   the catalog's Ed25519 signature
@@ -19,13 +18,8 @@ OUT="${1:-$ROOT/dist}"
 KEY="${SYNTH_PUBLISHER_KEY_FILE:-$HOME/.config/synth/publisher.key}"
 
 # What is published, and what a fresh SyntH installs on its own.
-EXTENSIONS=(synth_stage synth_dashboard openai_api fluxer telegram_bot discord zen telegram radio_host protocol_harmony protocol_fish matrix vox_kitten auris_vosk skin_miku skin_riko)
-DEFAULTS=(official/synth_stage official/synth_dashboard official/openai_api official/fluxer official/telegram_bot official/zen official/protocol_harmony official/protocol_fish official/vox_kitten official/auris_vosk)
-
-if [ ! -f "$ROOT/extensions/synth_stage/web/index.html" ]; then
-  echo "building the Stage client"
-  "$CORE/scripts/build_stage_extension.sh" "$ROOT/extensions/synth_stage"
-fi
+EXTENSIONS=(openai_api fluxer telegram_bot discord zen telegram radio_host protocol_harmony protocol_fish matrix vox_kitten auris_vosk skin_miku skin_riko)
+DEFAULTS=(official/openai_api official/fluxer official/telegram_bot official/zen official/protocol_harmony official/protocol_fish official/vox_kitten official/auris_vosk)
 
 sources=()
 for name in "${EXTENSIONS[@]}"; do

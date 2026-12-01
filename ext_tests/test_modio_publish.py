@@ -43,8 +43,6 @@ EXPECTED = {
     "radio_host": ["generic"],  # its interface is not user-facing: it is a DJ, not a chat
     "skin_miku": ["skin"],
     "skin_riko": ["skin"],
-    "synth_dashboard": ["generic"],
-    "synth_stage": ["generic"],
     "telegram": ["interface"],
     "telegram_bot": ["interface"],
     "vox_kitten": ["engine"],

@@ -7,8 +7,6 @@ and what a fresh installation installs its defaults from.
 
 | Extension | What it does | Installed by default |
 | --- | --- | --- |
-| `official/synth_stage` | The SyntH Stage client (3D avatar, chat, voice) at `/stage/` | yes |
-| `official/synth_dashboard` | The Dashboard: a card per installed extension with the statistics it publishes, and the Core's own, in the More menu | yes |
 | `official/openai_api` | An OpenAI-compatible API (`/v1/chat/completions`, SSE streaming) | yes |
 | `official/telegram_bot` | Telegram bot interface | yes |
 | `official/fluxer` | Fluxer (Discord-compatible) interface | yes |
@@ -79,12 +77,12 @@ catalog says which (`linux-x86_64-py312`, the platform of SyntH's image).
 builds, unsigned.
 
 1. It checks out the SyntH repository (`XargonWan/synthetic_heart`): the packer is
-   `core/extensions`, the gateway the tests run against is there too, and so are the
-   Stage client's sources (`frontend/`). The extensions' sources are `extensions/` here.
+   `core/extensions`, and the gateway the tests run against is there too. The extensions' sources are
+   `extensions/` here.
 2. It runs the extensions' tests in SyntH's environment (each extension's own are in its
    `tests/` folder; `ext_tests/` holds only what spans several extensions):
    `cd $SYNTH_CORE && uv run pytest -c <this repo>/pytest.ini --rootdir <this repo> <this repo>`.
-3. `scripts/build_release.sh` builds the Stage client, packs every extension with its
+3. `scripts/build_release.sh` packs every extension with its
    libraries and writes the signed catalog.
 4. `scripts/verify_release.py` refuses to go on unless the catalog verifies with this
    repository's `public.key` and every file matches it.
@@ -166,7 +164,7 @@ the same way:
 | `skin` | provides skins | `skin_miku`, `skin_riko` |
 | `riftvessel` | provides a Rift Vessel connector | none yet |
 | `karada` | subscribes to Karada's frames (draws or carries the avatar: VRM, Inochi2D adapters to come) | none yet |
-| `generic` | anything else: a page, a window, actions | `radio_host`, `synth_dashboard`, `synth_stage` |
+| `generic` | anything else: a page, a window, actions | `radio_host` |
 | `grillo` | a G.R.I.L.L.O. plugin: no extension can be one yet | none |
 
 A tag the game does not define is left off with a warning (the script reads the game's list
@@ -281,3 +279,10 @@ You need a SyntH checkout (`SYNTH_CORE`, default `../Synthetic_Heart`, after `uv
    the same number), rebuild, **Update**; **Roll back** returns to the previous version.
 
 The template's README walks through all of this, including publishing your own signed catalog.
+
+## Other repositories
+
+Scarlet-Raine's extensions (the Stage and the Dashboard) are in their own repository,
+[synthetic-heart-raine-plugins](https://github.com/XargonWan/synthetic-heart-raine-plugins), signed
+with its own key. SyntH adds it by itself at the first start; it is not an official repository and
+can be removed.

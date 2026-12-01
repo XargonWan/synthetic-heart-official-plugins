@@ -49,7 +49,7 @@ icon.svg
 
 Look at `official/fluxer` (an interface), `official/openai_api` (a request/response
 interface with a web server), `official/zen` (registers an endpoint) and
-`official/synth_stage` (a static page) in `extensions/` here.
+`official/radio_host` (a page with routes) in `extensions/` here.
 
 ## Tests
 
