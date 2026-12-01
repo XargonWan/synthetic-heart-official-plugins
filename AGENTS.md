@@ -51,6 +51,13 @@ Look at `official/fluxer` (an interface), `official/openai_api` (a request/respo
 interface with a web server), `official/zen` (registers an endpoint) and
 `official/radio_host` (a page with routes) in `extensions/` here.
 
+## Self-contained
+
+Everything an extension needs is **inside its own folder** `extensions/<name>/`: code, assets,
+tests, and the sources and the build script of any file it ships (a client built into `web/`, say).
+Nothing of it lives at the repository's root or in another extension's folder. What only builds
+the shipped files goes in the extension's `.packignore` (one path per line) so it is not packed.
+
 ## Tests
 
 Test against a real process and a **fake of the outside service** (a fake chat server, a
