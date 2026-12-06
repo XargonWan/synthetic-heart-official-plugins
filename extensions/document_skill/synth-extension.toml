@@ -1,0 +1,30 @@
+schema = 1
+
+[extension]
+id = "official/document_skill"
+name = "Document Skill"
+description = "Read a PDF or DOCX and split it into its chapters, so the synth can act on each part: summarise, quote, or send one spoken message per chapter."
+author = "XargonWan"
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-12-06"
+notes = [
+    "First release: read a PDF or DOCX and split it into its chapters, so the synth can act on each part.",
+]
+
+[compat]
+core_api = ">=0.1,<1"
+
+[entry]
+module = "ext_main"
+function = "main"
+
+[provides]
+actions = ["document_extract_text", "document_list_sections"]
+
+[permissions]
+capabilities = ["log", "actions.provide"]
+
+[python]
+requirements = ["pypdf>=6.10.2", "python-docx>=1.2.0"]
