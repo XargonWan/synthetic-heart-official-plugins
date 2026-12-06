@@ -31,30 +31,35 @@ network = ["wttr.in:443"]
 requirements = ["httpx>=0.27"]
 
 [config.WEATHER_FETCH_TIME]
+safety = "safe"
 type = "int"
 label = "Weather Fetch Interval"
 description = "Minutes between weather data fetches."
 default = 60
 
 [config.WEATHER_DAILY_REPORT_ENABLED]
+safety = "unsafe"
 type = "bool"
 label = "Daily Weather Report"
 description = "Ask the synth to send a weather update every day at the time below."
 default = false
 
 [config.WEATHER_DAILY_REPORT_TIME]
+safety = "safe"
 type = "string"
 label = "Daily Weather Report Time"
 description = "Local time (HH:MM) of the daily update."
 default = "06:00"
 
 [config.WEATHER_DAILY_REPORT_LANGUAGE]
+safety = "safe"
 type = "string"
 label = "Daily Weather Report Language"
 description = "Language of the update (for example Italian). Empty: the synth's own."
 default = ""
 
 [config.WEATHER_DAILY_REPORT_TO]
+safety = "unsafe"
 type = "string"
 label = "Daily Weather Report Chat"
 description = "Where the update goes: a chat path such as telegram_bot/12345, or an interface id for its trainer."
