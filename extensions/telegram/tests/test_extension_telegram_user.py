@@ -182,6 +182,16 @@ async def start(rig: Rig, tmp_path: Path, **kw: Any) -> RemoteInterface:
 
 async def connected(rig: Rig, tmp_path: Path, **kw: Any) -> RemoteInterface:
     remote = await start(rig, tmp_path, **kw)
+    # An interface is enabled from the moment it is registered, until the extension disables
+    # it (not logged in yet): ``is_enabled`` alone is true in that first moment, before the
+    # account is connected, and a send then fails. The extension logs "connected as" after it
+    # has the account and has enabled the interface for good.
+    log = rig.harness.ports.log
+    await wait_for(
+        lambda: any("connected as" in r[2] for r in getattr(log, "records", [])),
+        what="connected",
+        rig=rig,
+    )
     await wait_for(lambda: current(rig).is_enabled, what="enabled", rig=rig)
     return remote
 
@@ -956,7 +966,12 @@ class TestSmallThings:
         self, rig: Rig, tmp_path: Path
     ) -> None:
         await connected(rig, tmp_path, TELEGRAM_USE_SYNTH_AVATAR=True)
-        # nothing applied yet (no avatar at start) -> removal is refused
+        # The start-up sync applies the synth avatar in the background; let it finish, or it
+        # could record "applied" after the line below forgets it.
+        await wait_for(
+            lambda: rig.control.calls("upload_file"), what="avatar upload", rig=rig
+        )
+        # a picture the extension did not set -> removal is refused
         storage = rig.harness.ports.storage
         assert isinstance(storage, MemoryStorage)
         storage._data[EXT_ID].pop("avatar_applied", None)  # noqa: SLF001
