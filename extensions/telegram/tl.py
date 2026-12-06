@@ -180,10 +180,21 @@ class Account:
         thread: int | None,
         kind: str,
         voice: bool,
+        duration: float | None = None,
     ) -> Any:
         extra: dict[str, Any] = {}
         if kind == "audio" and voice:
             extra["voice_note"] = True
+            if duration:
+                # Telethon only learns a clip's length when ``hachoir`` is installed; without
+                # it the voice message is sent with a length of 0 and the clients show 0:00.
+                from telethon import types
+
+                extra["attributes"] = [
+                    types.DocumentAttributeAudio(
+                        duration=max(1, round(duration)), voice=True
+                    )
+                ]
         elif kind == "video":
             extra["supports_streaming"] = True
         elif kind not in ("image", "audio", "video"):

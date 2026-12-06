@@ -278,3 +278,10 @@ def usable_reply_id(reply_to: Any, chat_id: int) -> int | None:
     except (TypeError, ValueError):
         return None
     return None if value == chat_id or value <= 0 else value
+
+
+def seconds(value: Any) -> float | None:
+    """A length in seconds the Core measured for an audio attachment, when it is a sane one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0 < value < 24 * 3600 else None

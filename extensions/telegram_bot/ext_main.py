@@ -188,6 +188,7 @@ class Bridge:
                 path: str = path,
                 name: str = str(item.get("name") or Path(path).name),
                 cap: str | None = caption,
+                duration: Any = item.get("duration"),
             ) -> Any:
                 with open(path, "rb") as handle:
                     common: dict[str, Any] = {
@@ -196,10 +197,20 @@ class Bridge:
                         "message_thread_id": thread,
                         "reply_to_message_id": reply,
                     }
+                    length = convert.seconds(duration)
                     if kind == "audio" and voice:
-                        return await self.bot.send_voice(voice=handle, **common)
+                        # The length is the Core's: without it the clients show 0:00.
+                        return await self.bot.send_voice(
+                            voice=handle,
+                            duration=max(1, round(length)) if length else None,
+                            **common,
+                        )
                     if kind == "audio":
-                        return await self.bot.send_audio(audio=handle, **common)
+                        return await self.bot.send_audio(
+                            audio=handle,
+                            duration=round(length) if length else None,
+                            **common,
+                        )
                     if kind == "image":
                         return await self.bot.send_photo(photo=handle, **common)
                     if kind == "video":

@@ -876,6 +876,35 @@ class TestOutboundFiles:
         )
 
     @pytest.mark.asyncio
+    async def test_a_voice_note_carries_its_length_so_clients_do_not_show_0_00(
+        self, rig: Rig, tmp_path: Path
+    ) -> None:
+        import io
+        import wave
+
+        await connected(rig, tmp_path)
+        clip = io.BytesIO()
+        with wave.open(clip, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(8000)
+            out.writeframes(b"\x00\x00" * 24000)  # three seconds
+        spoken = rig.outgoing / "say.wav"
+        spoken.write_bytes(clip.getvalue())
+        track = rig.outgoing / "song.wav"
+        track.write_bytes(clip.getvalue())
+        assert await current(rig).send_message(
+            {"interface_path": "telegram/42", "media": [str(spoken)], "send_as_voice": True}
+        )  # fmt: skip
+        assert await current(rig).send_message(
+            {"interface_path": "telegram/42", "media": [str(track)]}
+        )
+        voice_call, file_call = rig.control.calls("send_file")
+        assert voice_call["voice_flag"] is True and voice_call["voice_seconds"] == 3
+        # Audio sent as a file stays a file: no voice note, no voice attribute.
+        assert file_call["extra"] == [] and file_call["voice_seconds"] is None
+
+    @pytest.mark.asyncio
     async def test_the_staged_copies_are_gone_afterwards(
         self, rig: Rig, tmp_path: Path
     ) -> None:

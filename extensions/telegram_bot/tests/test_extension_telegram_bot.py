@@ -660,6 +660,34 @@ class TestOutboundFiles:
         assert doc.files["document"] == b"plain notes" and "caption" not in doc.params
 
     @pytest.mark.asyncio
+    async def test_a_voice_note_carries_its_length_and_a_track_stays_a_track(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        import io
+        import wave
+
+        remote = await start(rig, ptb_lib, telegram)
+        clip = io.BytesIO()
+        with wave.open(clip, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(8000)
+            out.writeframes(b"\x00\x00" * 24000)  # three seconds
+        spoken, track = rig.root / "say.wav", rig.root / "song.wav"
+        spoken.write_bytes(clip.getvalue())
+        track.write_bytes(clip.getvalue())
+        assert await remote.send_message(
+            {"interface_path": "telegram_bot/42", "media": [str(spoken)], "send_as_voice": True}
+        )  # fmt: skip
+        assert await remote.send_message(
+            {"interface_path": "telegram_bot/42", "media": [str(track)]}
+        )
+        [voice_call] = telegram.sent("sendVoice")
+        [audio_call] = telegram.sent("sendAudio")
+        assert str(voice_call.params["duration"]) == "3"
+        assert str(audio_call.params["duration"]) == "3"  # a track shows its length too
+
+    @pytest.mark.asyncio
     async def test_the_staged_copies_are_gone_afterwards(
         self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
     ) -> None:

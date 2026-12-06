@@ -275,3 +275,10 @@ def is_spoken(tl_message: Any) -> bool:
     return bool(
         getattr(tl_message, "voice", None) or getattr(tl_message, "video_note", None)
     )
+
+
+def seconds(value: Any) -> float | None:
+    """A length in seconds the Core measured for an audio attachment, when it is a sane one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0 < value < 24 * 3600 else None

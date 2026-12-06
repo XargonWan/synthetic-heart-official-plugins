@@ -303,6 +303,7 @@ class Bridge:
                     thread=t,
                     kind=str(item.get("kind") or "document"),
                     voice=voice,
+                    duration=convert.seconds(item.get("duration")),
                 ),
                 markdown=False,
             )

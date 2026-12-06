@@ -106,6 +106,10 @@ class Chat:
 class ReactionEmoji:
     def __init__(self, emoticon): self.emoticon = emoticon
 
+class DocumentAttributeAudio:
+    def __init__(self, duration, voice=None, title=None, performer=None, waveform=None):
+        self.duration, self.voice = duration, voice
+
 def _action(name):
     class A:
         def __init__(self, *a): self.args = a
@@ -307,7 +311,8 @@ class TelegramClient:
         self._fail("send_file")
         with open(path, "rb") as f:
             data = f.read()
-        _control.record("send_file", peer=str(peer), name=os.path.basename(path), size=len(data), data_hex=data[:64].hex(), caption=caption, reply_to=reply_to, extra=sorted(kw))
+        audio = [a for a in kw.get("attributes", []) if hasattr(a, "duration")]
+        _control.record("send_file", peer=str(peer), name=os.path.basename(path), size=len(data), data_hex=data[:64].hex(), caption=caption, reply_to=reply_to, extra=sorted(k for k in kw if k != "attributes") + (["attributes"] if kw.get("attributes") else []), voice_seconds=audio[0].duration if audio else None, voice_flag=audio[0].voice if audio else None)
         return type("Sent", (), {"id": 5001, "chat_id": peer, "date": datetime.datetime.now(datetime.timezone.utc)})()
 
     async def download_media(self, message, file=None):

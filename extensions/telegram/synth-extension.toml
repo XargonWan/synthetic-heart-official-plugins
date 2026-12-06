@@ -7,6 +7,13 @@ description = "Chat and take voice calls through a Telegram user account (Teleth
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.3"
+date = "2026-12-06"
+notes = [
+    "A voice note carries its length, so the clients no longer show 0:00; audio sent as a file stays a file.",
+]
+
+[[changelog]]
 version = "0.1.2"
 date = "2026-12-01"
 notes = [
