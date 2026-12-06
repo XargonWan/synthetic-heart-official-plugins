@@ -924,10 +924,11 @@ class TestSmallThings:
         assert await resolver("not-a-chat", None) == {}
 
     @pytest.mark.asyncio
-    async def test_the_avatar_is_applied_only_when_the_operator_opted_in(
+    async def test_the_avatar_is_not_applied_when_the_operator_turned_it_off(
         self, rig: Rig, tmp_path: Path
     ) -> None:
-        await connected(rig, tmp_path)  # opt-in is off by default
+        # The synth's avatar is on by default; the operator can turn it off.
+        await connected(rig, tmp_path, TELEGRAM_USE_SYNTH_AVATAR=False)
         assert await current(rig).set_avatar(PNG, "image/png", "v2") is False
         assert rig.control.calls("upload_file") == []
 
