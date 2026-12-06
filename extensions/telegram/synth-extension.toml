@@ -7,6 +7,13 @@ description = "Chat and take voice calls through a Telegram user account (Teleth
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.4"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.3"
 date = "2026-12-06"
 notes = [
@@ -59,6 +66,7 @@ network = ["*.telegram.org:443", "*.t.me:443"]
 requirements = ["telethon>=1.36", "py-tgcalls>=2.0"]
 
 [config.TELEGRAM_API_ID]
+safety = "unsafe"
 type = "string"
 label = "API ID"
 description = "From my.telegram.org (API development tools)."
@@ -66,56 +74,66 @@ sensitive = true
 required = true
 
 [config.TELEGRAM_API_HASH]
+safety = "unsafe"
 type = "string"
 label = "API hash"
 sensitive = true
 required = true
 
 [config.TELEGRAM_PHONE]
+safety = "unsafe"
 type = "string"
 label = "Phone number"
 description = "International format, used by the login panel."
 
 [config.TELEGRAM_USE_SYNTH_AVATAR]
+safety = "safe"
 type = "bool"
 label = "Use the synth avatar"
 description = "Set the synth avatar as this account's profile picture (visible to all your contacts)."
 default = true
 
 [config.TELEGRAM_BACKLOG_MAX_AGE_SECONDS]
+safety = "safe"
 type = "int"
 label = "Backlog age"
 description = "Messages older than this when they arrive are kept as history, not answered. 0 disables."
 default = 120
 
 [config.TELEGRAM_RECOVERY_WINDOW_SECONDS]
+safety = "safe"
 type = "int"
 label = "Recovery window"
 description = "On start, read the chats active in the last N seconds and handle what was missed. 0 disables."
 default = 3600
 
 [config.TELEGRAM_CALLS_ENABLED]
+safety = "unsafe"
 type = "bool"
 label = "Calls"
 description = "Let this account take voice calls (only the trainer and the allowed ids are answered)."
 default = true
 
 [config.TELEGRAM_CALL_ALLOWED_IDS]
+safety = "unsafe"
 type = "string"
 label = "Call allowed ids"
 description = "Comma-separated Telegram user ids, besides the trainer, whose calls are answered."
 
 [config.TELEGRAM_CALL_RX_RATE]
+safety = "safe"
 type = "int"
 label = "Incoming call sample rate"
 default = 48000
 
 [config.TELEGRAM_CALL_RX_CHANNELS]
+safety = "safe"
 type = "int"
 label = "Incoming call channels"
 default = 1
 
 [config.TELEGRAM_CALL_VIDEO_ENABLED]
+safety = "unsafe"
 type = "bool"
 label = "Call video"
 description = "Show the SyntH's face in answered calls."

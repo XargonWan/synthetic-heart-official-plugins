@@ -7,6 +7,13 @@ description = "Local, offline text-to-speech with the KittenTTS models: multi-vo
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-11-27"
 notes = [
@@ -40,18 +47,21 @@ network = ["huggingface.co:443", "*.huggingface.co:443", "*.hf.co:443"]
 requirements = ["onnxruntime", "numpy", "phonemizer-fork", "espeakng-loader", "soundfile", "httpx>=0.27"]
 
 [config.KITTEN_MODEL]
+safety = "safe"
 type = "string"
 label = "Model"
 description = "Which KittenTTS model to use: kitten-tts-mini-0.8 (default, ~80 MB), kitten-tts-nano-0.8 (~25 MB) or kitten-tts-micro-0.8 (~15 MB). Downloaded on first use."
 default = "kitten-tts-mini-0.8"
 
 [config.KITTEN_SPEED]
+safety = "safe"
 type = "float"
 label = "Speech speed"
 description = "Speaking rate multiplier. 1.0 = normal, above 1 faster, below 1 slower (0.5 to 2.0)."
 default = 1.3
 
 [config.KITTEN_LANGUAGE_MODELS]
+safety = "safe"
 type = "string"
 label = "Language to model map (JSON)"
 description = "Use another model for a language, e.g. {\"it\": \"kitten-tts-nano-it-0.1\"}. Empty: the model above is used for every language."

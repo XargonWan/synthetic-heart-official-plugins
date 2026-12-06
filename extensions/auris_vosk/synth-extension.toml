@@ -7,6 +7,13 @@ description = "Local, offline speech-to-text with Vosk: runs on the CPU, no acco
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-11-27"
 notes = [
@@ -37,12 +44,14 @@ network = ["alphacephei.com:443"]
 requirements = ["vosk>=0.3.45", "httpx>=0.27"]
 
 [config.VOSK_LANGUAGE]
+safety = "safe"
 type = "string"
 label = "Language"
 description = "Language of the speech to recognise: en, it, fr, es, de, pt, zh, ja or ko. The small model of that language is downloaded on first use."
 default = "en"
 
 [config.VOSK_MODEL]
+safety = "safe"
 type = "string"
 label = "Model"
 description = "A specific model id (for example vosk-en-us-large, about 1.8 GB) instead of the small one of the language. Empty: the language decides."

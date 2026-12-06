@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-12-01"
 notes = [
@@ -41,6 +48,7 @@ network = ["*.fluxer.app:443"]  # a self-hosted instance is the operator's to ad
 requirements = ["aiohttp>=3.9"]
 
 [config.FLUXER_TOKEN]
+safety = "unsafe"
 type = "string"
 label = "Bot token"
 description = "The bot token from your Fluxer instance."
@@ -48,23 +56,27 @@ sensitive = true
 required = true
 
 [config.FLUXER_API_BASE_URL]
+safety = "unsafe"
 type = "string"
 label = "API base URL"
 description = "REST API of your instance; {v} is replaced by the API version."
 default = "https://api.fluxer.app/v{v}"
 
 [config.FLUXER_GATEWAY_URL]
+safety = "unsafe"
 type = "string"
 label = "Gateway URL"
 description = "WebSocket gateway of your instance."
 default = "wss://gateway.fluxer.app/?v=1&encoding=json"
 
 [config.FLUXER_API_VERSION]
+safety = "safe"
 type = "int"
 label = "API version"
 default = 1
 
 [config.FLUXER_USE_SYNTH_AVATAR]
+safety = "safe"
 type = "bool"
 label = "Use the synth avatar"
 description = "Set the synth avatar as the bot account's picture."

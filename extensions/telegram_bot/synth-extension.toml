@@ -7,6 +7,13 @@ description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.4"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.3"
 date = "2026-12-06"
 notes = [
@@ -54,6 +61,7 @@ network = ["api.telegram.org:443"]
 requirements = ["python-telegram-bot==22.6"]
 
 [config.BOTFATHER_TOKEN]
+safety = "unsafe"
 type = "string"
 label = "Bot token"
 description = "Token from @BotFather."
@@ -61,12 +69,14 @@ sensitive = true
 required = true
 
 [config.TELEGRAM_API_URL]
+safety = "unsafe"
 type = "string"
 label = "Bot API server"
 description = "Base URL of the Bot API server (change it only for a local Bot API server)."
 default = "https://api.telegram.org"
 
 [config.POLL_TIMEOUT]
+safety = "safe"
 type = "int"
 label = "Long-poll seconds"
 default = 30

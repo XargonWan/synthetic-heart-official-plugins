@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.3"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.2"
 date = "2026-12-06"
 notes = [
@@ -50,18 +57,21 @@ network = ["*.matrix.org:443"]  # a self-hosted homeserver is the operator's to 
 requirements = ["matrix-nio>=0.24"]
 
 [config.MATRIX_HOMESERVER]
+safety = "unsafe"
 type = "string"
 label = "Homeserver"
 description = "Base URL of the Matrix homeserver (e.g. https://matrix.org)."
 default = "https://matrix.org"
 
 [config.MATRIX_USER]
+safety = "unsafe"
 type = "string"
 label = "Matrix user id"
 description = "The bot's MXID (e.g. @yoursynth:matrix.org)."
 required = true
 
 [config.MATRIX_PASSWORD]
+safety = "unsafe"
 type = "string"
 label = "Password"
 description = "Used to log in when no access token is given."
@@ -69,6 +79,7 @@ sensitive = true
 default = ""
 
 [config.MATRIX_ACCESS_TOKEN]
+safety = "unsafe"
 type = "string"
 label = "Access token"
 description = "A long-lived access token, used instead of the password (preferred for a bot)."
@@ -76,48 +87,56 @@ sensitive = true
 default = ""
 
 [config.MATRIX_DEVICE_ID]
+safety = "safe"
 type = "string"
 label = "Device id"
 description = "Device identifier to reuse when establishing a session."
 default = ""
 
 [config.MATRIX_DEVICE_NAME]
+safety = "safe"
 type = "string"
 label = "Device name"
 description = "Human readable name for the device registered on the homeserver."
 default = "SyntH"
 
 [config.MATRIX_ALLOWED_ROOMS]
+safety = "unsafe"
 type = "string"
 label = "Allowed rooms"
 description = "Comma separated room ids or aliases the bot may answer in. Empty: every room."
 default = ""
 
 [config.MATRIX_AUTO_JOIN]
+safety = "unsafe"
 type = "bool"
 label = "Auto-join invites"
 description = "Join the rooms the bot is invited to (subject to the invite policy)."
 default = true
 
 [config.MATRIX_INVITE_POLICY]
+safety = "unsafe"
 type = "string"
 label = "Invite policy"
 description = "trainer_only joins only invitations from the trainer and trusted users; allow_all joins every invitation."
 default = "trainer_only"
 
 [config.MATRIX_PRIVATE_MESSAGES]
+safety = "unsafe"
 type = "string"
 label = "Private messages"
 description = "trainer_only answers private rooms only for the trainer and trusted users; allow_all answers everyone."
 default = "trainer_only"
 
 [config.MATRIX_TRUSTED_USERS]
+safety = "unsafe"
 type = "string"
 label = "Trusted users"
 description = "Comma separated MXIDs (e.g. @alice:matrix.org) always allowed for private messages and invites when the policy is trainer_only."
 default = ""
 
 [config.MATRIX_USE_SYNTH_AVATAR]
+safety = "safe"
 type = "bool"
 label = "Use the synth avatar"
 description = "Set the synth avatar as the account's profile picture."

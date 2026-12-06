@@ -7,6 +7,13 @@ description = "Connect SyntH to the Zen LLM Engine, a free browser-driven engine
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-06"
+notes = [
+    "Every setting says whether it is safe or unsafe to change, for the day the synth can edit its own settings.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-11-27"
 notes = [
@@ -34,6 +41,7 @@ capabilities = ["log", "config", "endpoints.manage"]
 network = ["synth-zen-llm-engine:8000"]
 
 [config.ZEN_BASE_URL]
+safety = "unsafe"
 type = "string"
 label = "Engine URL"
 description = "Where the Zen LLM Engine container answers. The default fits the docker-compose.yml service."
