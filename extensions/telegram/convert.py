@@ -191,6 +191,28 @@ def is_backlog(sent: Any, now: Any, max_age: float) -> bool:
         return False
 
 
+#: What Telegram's message attributes mean to the Core's quote, most specific first (a
+#: sticker or a voice note is also a "document" to Telegram).
+_MEDIA_ATTRIBUTES: tuple[tuple[str, str], ...] = (
+    ("sticker", "sticker"),
+    ("voice", "voice"),
+    ("video_note", "video_note"),
+    ("gif", "animation"),
+    ("video", "video"),
+    ("audio", "audio"),
+    ("photo", "photo"),
+    ("document", "document"),
+)
+
+
+def quoted_media(message: Any) -> list[str]:
+    """The kind of media ``message`` carries, as the Core names it (empty: none)."""
+    for attribute, kind in _MEDIA_ATTRIBUTES:
+        if getattr(message, attribute, None):
+            return [kind]
+    return []
+
+
 def reply_block(replied: Any, sender: Any) -> dict[str, Any] | None:
     """The ``reply_to`` description of the message being answered."""
     if replied is None:
@@ -200,6 +222,9 @@ def reply_block(replied: Any, sender: Any) -> dict[str, Any] | None:
         "text": getattr(replied, "raw_text", None) or "",
         "message_id": str(getattr(replied, "id", "")),
     }
+    media = quoted_media(replied)
+    if media:
+        info["media"] = media
     if sender is not None and getattr(sender, "id", None) is not None:
         info["sender_id"] = str(sender.id)
     return info

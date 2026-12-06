@@ -238,6 +238,8 @@ class Bridge:
             author_id=replied.author.id,
             author_name=getattr(replied.author, "display_name", None)
             or getattr(replied.author, "name", None),
+            attachments=list(getattr(replied, "attachments", None) or []),
+            stickers=list(getattr(replied, "stickers", None) or []),
         )
 
     # ------------------------------------------------------------ outbound

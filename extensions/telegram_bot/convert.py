@@ -52,6 +52,19 @@ def message_thread(message: Any) -> int | None:
     return None
 
 
+#: What a Bot API message attribute means to the Core's quote, most specific first.
+_QUOTED_MEDIA: tuple[tuple[str, str], ...] = (
+    ("sticker", "sticker"),
+    ("voice", "voice"),
+    ("video_note", "video_note"),
+    ("animation", "animation"),
+    ("video", "video"),
+    ("audio", "audio"),
+    ("photo", "photo"),
+    ("document", "document"),
+)
+
+
 def reply_info(message: Any) -> dict[str, Any] | None:
     """Describe the message being replied to, or ``None``.
 
@@ -75,6 +88,10 @@ def reply_info(message: Any) -> dict[str, Any] | None:
     }
     if sender is not None and getattr(sender, "id", None) is not None:
         info["sender_id"] = str(sender.id)
+    for attribute, kind in _QUOTED_MEDIA:
+        if getattr(original, attribute, None):
+            info["media"] = [kind]
+            break
     return info
 
 

@@ -94,5 +94,7 @@ def reply_block(message: dict[str, Any]) -> dict[str, Any] | None:
         }
         if who.get("id") is not None:
             info["sender_id"] = str(who["id"])
+        if ref.get("attachments"):
+            info["media"] = ["attachments"]
         return info
     return None

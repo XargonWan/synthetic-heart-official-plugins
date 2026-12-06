@@ -139,6 +139,8 @@ def reply_block(
     text: str | None,
     author_id: Any,
     author_name: str | None,
+    attachments: Any = None,
+    stickers: Any = None,
 ) -> dict[str, Any]:
     """What the person replied to, in the shape the Core takes."""
     info: dict[str, Any] = {
@@ -148,6 +150,10 @@ def reply_block(
     }
     if author_id is not None:
         info["sender_id"] = str(author_id)
+    if stickers:
+        info["media"] = ["sticker"]
+    elif attachments:
+        info["media"] = ["attachments"]
     return info
 
 

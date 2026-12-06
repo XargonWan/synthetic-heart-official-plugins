@@ -81,6 +81,17 @@ class TestReplies:
             "sender_id": "6",
         }
 
+    def test_a_reply_to_media_says_what_kind_it_was(self) -> None:
+        def reply_to(**media: object) -> dict:
+            original = ns(message_id=80, from_user=ns(id=6, full_name="Carol"), **media)
+            return convert.reply_info(ns(reply_to_message=original))
+
+        # A sticker is also a document to Telegram: the specific kind wins.
+        assert reply_to(sticker=object(), document=object())["media"] == ["sticker"]
+        assert reply_to(photo=[object()], caption="look")["media"] == ["photo"]
+        assert reply_to(voice=object())["media"] == ["voice"]
+        assert "media" not in reply_to(text="just words")
+
 
 class TestForwards:
     def test_not_forwarded_is_none(self) -> None:

@@ -7,6 +7,13 @@ description = "Chat and take voice calls through a Telegram user account (Teleth
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.5"
+date = "2026-12-06"
+notes = [
+    "A reply to a picture, sticker, voice message or file is quoted with what kind of media it was (and what the Core saw in it), not as an empty quote.",
+]
+
+[[changelog]]
 version = "0.1.4"
 date = "2026-12-06"
 notes = [

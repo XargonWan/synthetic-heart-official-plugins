@@ -220,6 +220,17 @@ class TestMessages:
         assert convert.forward_block(hidden, None) == {"sender_name": "Silvia"}
         assert convert.forward_block(ns(fwd_from=None), None) is None
 
+    def test_a_reply_block_names_the_kind_of_media_that_was_quoted(self) -> None:
+        sender = User(id=6, first_name="Carol", last_name=None, username="c")
+        # A sticker and a voice note are also documents to Telegram: the specific kind wins.
+        sticker = ns(raw_text="", id=1, sticker=object(), document=object())
+        assert convert.reply_block(sticker, sender)["media"] == ["sticker"]
+        voice = ns(raw_text="", id=2, voice=object(), document=object())
+        assert convert.reply_block(voice, sender)["media"] == ["voice"]
+        photo = ns(raw_text="look", id=3, photo=object())
+        assert convert.reply_block(photo, sender)["media"] == ["photo"]
+        assert "media" not in convert.reply_block(ns(raw_text="hi", id=4), sender)
+
     def test_reply_block(self) -> None:
         sender = User(id=6, first_name="Carol", last_name=None, username="c")
         block = convert.reply_block(ns(raw_text="hi", id=80), sender)

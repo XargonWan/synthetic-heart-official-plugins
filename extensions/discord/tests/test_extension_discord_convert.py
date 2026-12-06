@@ -146,6 +146,18 @@ class TestMisc:
             "sender_id": "6",
         }
 
+    def test_a_reply_to_media_says_what_kind_it_was(self) -> None:
+        def block(**media: object) -> dict:
+            return convert.reply_block(
+                message_id=5, text="", author_id=6, author_name="A", **media
+            )
+
+        assert block(attachments=[object()])["media"] == ["attachments"]
+        assert block(stickers=[object()], attachments=[object()])["media"] == [
+            "sticker"
+        ]
+        assert "media" not in block(attachments=[], stickers=[])
+
     def test_audio_is_found_by_type_or_by_name(self) -> None:
         assert convert.audio_kind("audio/ogg", "voice-message.ogg")
         assert convert.audio_kind(None, "song.MP3")

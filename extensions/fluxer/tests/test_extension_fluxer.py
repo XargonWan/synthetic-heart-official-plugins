@@ -228,6 +228,26 @@ class TestInbound:
         )
 
     @pytest.mark.asyncio
+    async def test_a_reply_to_a_picture_tells_the_core_what_kind_of_media_it_was(
+        self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
+    ) -> None:
+        from core.quoted_message import media_kind
+
+        await start(rig, aiohttp_lib, fluxer)
+        quoted = {
+            "id": "300",
+            "content": "",
+            "author": {"id": "7", "username": "bob"},
+            "attachments": [{"id": "1", "filename": "cat.png"}],
+        }
+        await fluxer.dispatch(
+            "MESSAGE_CREATE", message("what is that?", referenced_message=quoted)
+        )
+        await wait_until(lambda: rig.messaging.enqueued)
+        reply = rig.messaging.enqueued[0]["message"].reply_to_message
+        assert media_kind(reply) == "attachment"
+
+    @pytest.mark.asyncio
     async def test_our_own_messages_other_bots_and_empty_ones_are_ignored(
         self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
     ) -> None:

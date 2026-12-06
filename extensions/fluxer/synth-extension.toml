@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.3"
+date = "2026-12-06"
+notes = [
+    "A reply to a picture, sticker, voice message or file is quoted with what kind of media it was (and what the Core saw in it), not as an empty quote.",
+]
+
+[[changelog]]
 version = "0.1.2"
 date = "2026-12-06"
 notes = [
