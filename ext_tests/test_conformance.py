@@ -58,3 +58,13 @@ def test_the_newest_changelog_entry_is_the_version(manifest: Path) -> None:
     assert parsed.changelog, "the manifest has no [[changelog]]"
     assert parsed.version == parsed.changelog[0].version
     assert all(entry.notes for entry in parsed.changelog)
+
+
+@pytest.mark.parametrize("manifest", SOURCES, ids=lambda p: p.parent.name)
+def test_every_setting_declares_its_safety(manifest: Path) -> None:
+    """One day the synth can edit its own settings: each says whether that is safe."""
+    parsed = load_manifest(manifest)
+    missing = [f.key for f in parsed.config if f.safety not in ("safe", "unsafe")]
+    assert not missing, f"settings without safety = 'safe' or 'unsafe': {missing}"
+    wrong = [f.key for f in parsed.config if f.sensitive and f.safety != "unsafe"]
+    assert not wrong, f"a sensitive setting must be unsafe: {wrong}"

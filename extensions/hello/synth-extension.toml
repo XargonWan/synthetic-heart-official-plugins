@@ -41,7 +41,11 @@ capabilities = ["log", "config", "storage", "stats"]
 # requirements = ["aiohttp>=3.9"]
 
 # Settings shown in the WebUI. Read them with `await ctx.config.get("HELLO_GREETING")`.
+# `safety` is required: "safe" if the synth may change it by itself without harm (a place, a
+# language, a time), "unsafe" if it reaches the system or the outside (a credential, an address,
+# a path, a destination, a switch that makes the synth act). When unsure, "unsafe".
 [config.HELLO_GREETING]
+safety = "safe"
 type = "string"
 label = "Greeting"
 description = "What the extension says in the log when it starts."
