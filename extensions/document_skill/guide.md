@@ -37,11 +37,14 @@ and ask, for example: *"Read this PDF to me, one voice message per chapter."* Th
 `document_list_sections` (with `max_section_chars` for long chapters), then sends each chapter with
 `send_message` and `send_as_voice` on: SyntH makes the speech with the voice engine you chose and
 delivers it as a voice message (Telegram, Matrix and Discord show the player), to any chat.
+Everything goes through Vox, so a voice message sent to a chat is also heard on the WebUI where
+the avatar is shown, as any spoken reply is.
 
 **On the avatar.** Ask: *"Read this document on the avatar."* The synth calls
 `document_read_on_avatar` and the avatar speaks it part after part, with lip-sync, for everyone
-watching the stage (the sound is heard **on the WebUI**, not sent to any chat: with nobody
-having the WebUI open the action says so, and the right answer is the voice messages above). It starts at once and goes on by itself; say *"stop reading"* to stop it. A
+watching the stage. This path plays the Vox clip on the avatar **only**, with no chat involved,
+so with nobody having the WebUI open the action says so, and from a chat the voice messages above
+are the better request (they reach the chat and the avatar). It starts at once and goes on by itself; say *"stop reading"* to stop it. A
 new reading replaces the one going on, and it ends by itself when nobody is watching the stage.
 A reading is at most 80 parts of about 1,500 characters: for a longer document ask for a range of
 chapters (`first_section`, `last_section`). It uses the synth's voice; `engine` picks another one.

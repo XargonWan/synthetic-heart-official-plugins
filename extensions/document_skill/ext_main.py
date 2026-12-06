@@ -76,11 +76,11 @@ SPECS: dict[str, Any] = {
     "document_read_on_avatar": {
         "description": (
             "Read a document (PDF or DOCX) aloud on the avatar, chapter after chapter, with "
-            "the synth's voice. The sound is heard on the WebUI where the avatar is shown, "
-            "NOT in a chat: it fails when nobody has the WebUI open. It starts at once and goes "
-            "on by itself; use document_stop_reading to stop. To give someone the reading in a "
-            "chat (Telegram, Matrix, Discord), use document_list_sections and send_message "
-            "with send_as_voice instead."
+            "the synth's voice (Vox). The sound goes to the avatar on the WebUI only, nothing is "
+            "sent to a chat, and it fails when nobody has the WebUI open. It starts at once and "
+            "goes on by itself; use document_stop_reading to stop. To give someone the reading "
+            "in a chat (Telegram, Matrix, Discord), use document_list_sections and send_message "
+            "with send_as_voice instead: that reaches the chat and is heard on the WebUI too."
         ),
         "fields": {
             "path": {"type": "file", "description": "The document to read."},
