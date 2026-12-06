@@ -586,7 +586,8 @@ async def test_nobody_on_the_stage_ends_the_reading(tmp_path: Path) -> None:
     stage = Stage(tmp_path)
     stage.watched = False
     r = reader.AvatarReader(stage.synthesize, stage.play, Quiet(), sleep=stage.sleep)
-    await r.start([("A", "one"), ("B", "two")], "", first_wait=5)
+    told = await r.start([("A", "one"), ("B", "two")], "", first_wait=5)
+    assert "nobody is watching" in told  # the caller learns it, not only the log
     await finished(r)
     assert stage.shown == ["one"] and r.played == 0
 
@@ -716,6 +717,23 @@ async def test_list_sections_can_cut_long_chapters_and_choose_how_to_split(
         assert answer["data"]["split"] == "outline"
         titles = [s["title"] for s in answer["data"]["sections"]]
         assert titles[0].startswith("A (part 1/") and titles[-1] == "B"
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+@pytest.mark.asyncio
+async def test_the_avatar_action_says_so_when_nobody_has_the_webui_open(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        ctx.watched = False
+        docx_file = make_docx(tmp_path / "a.docx", ["1. One", "", "text"])
+        answer = await ctx.handler(
+            "document_read_on_avatar", {"path": str(docx_file)}, {}
+        )
+        assert answer["status"] == "error" and "WebUI" in answer["message"]
     finally:
         ctx.stopping.set()
         await asyncio.wait_for(task, 5)

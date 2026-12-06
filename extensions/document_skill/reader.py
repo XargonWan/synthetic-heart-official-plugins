@@ -63,7 +63,7 @@ class AvatarReader:
         self, parts: list[tuple[str, str]], engine: str, *, first_wait: float
     ) -> str:
         """Begin reading ``parts`` (``(title, text)``). Returns ``""`` when the first clip is
-        on its way, or why it cannot be made. The reading goes on after this returns."""
+        on the stage, or why it is not (no voice, nobody watching). The reading goes on after this returns."""
         await self.stop()
         first: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.played = 0
@@ -106,8 +106,6 @@ class AvatarReader:
                         first.set_result("no voice engine could make the speech")
                     self._log.warning("reading stopped: no voice engine made a clip")
                     return
-                if not first.done():
-                    first.set_result("")
                 if index + 1 < len(parts):
                     upcoming = asyncio.create_task(
                         self._synthesize(parts[index + 1][1], engine)
@@ -117,6 +115,12 @@ class AvatarReader:
                 finally:
                     with contextlib.suppress(OSError):
                         clip.unlink()
+                if not first.done():
+                    first.set_result(
+                        ""
+                        if delivered
+                        else "nobody is watching the avatar: the WebUI is not open"
+                    )
                 if not delivered:
                     self._log.info("reading stopped: nobody is watching the stage")
                     return

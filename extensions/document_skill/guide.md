@@ -40,7 +40,8 @@ delivers it as a voice message (Telegram, Matrix and Discord show the player), t
 
 **On the avatar.** Ask: *"Read this document on the avatar."* The synth calls
 `document_read_on_avatar` and the avatar speaks it part after part, with lip-sync, for everyone
-watching the stage. It starts at once and goes on by itself; say *"stop reading"* to stop it. A
+watching the stage (the sound is heard **on the WebUI**, not sent to any chat: with nobody
+having the WebUI open the action says so, and the right answer is the voice messages above). It starts at once and goes on by itself; say *"stop reading"* to stop it. A
 new reading replaces the one going on, and it ends by itself when nobody is watching the stage.
 A reading is at most 80 parts of about 1,500 characters: for a longer document ask for a range of
 chapters (`first_section`, `last_section`). It uses the synth's voice; `engine` picks another one.
