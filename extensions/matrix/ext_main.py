@@ -205,8 +205,9 @@ class Bridge:
             reply_id = str(reply) if reply else None
             if attachments:
                 caption: str | None = text or None
+                voice = bool(payload.get("send_as_voice"))
                 for item in attachments:
-                    await self._send_file(room_id, item, thread, reply_id)
+                    await self._send_file(room_id, item, thread, reply_id, voice=voice)
                     if caption:
                         await self._room_send(
                             room_id,
@@ -239,7 +240,13 @@ class Bridge:
         return {"m.relates_to": block} if block else {}
 
     async def _send_file(
-        self, room_id: str, item: dict[str, Any], thread: str | None, reply: str | None
+        self,
+        room_id: str,
+        item: dict[str, Any],
+        thread: str | None,
+        reply: str | None,
+        *,
+        voice: bool = False,
     ) -> None:
         path = Path(str(item["path"]))
         mime = str(item.get("mime_type") or "application/octet-stream")
@@ -257,11 +264,19 @@ class Bridge:
         uri = getattr(upload, "content_uri", None)
         if not uri:
             raise RuntimeError("the upload returned no content URI")
+        kind = str(item.get("kind") or "document")
+        length = convert.seconds(item.get("duration"))
+        info: dict[str, Any] = {"mimetype": mime, "size": size}
+        if kind == "audio" and length:
+            info["duration"] = round(length * 1000)
         content = {
-            "msgtype": convert.msgtype_for(str(item.get("kind") or "document")),
+            "msgtype": convert.msgtype_for(kind),
             "body": str(item.get("name") or path.name),
             "url": uri,
-            "info": {"mimetype": mime, "size": size},
+            "info": info,
+            # Only audio the Core says is a voice message (``send_as_voice``) is one: a track
+            # somebody asked for stays a file with a player.
+            **(convert.voice_fields(length) if voice and kind == "audio" else {}),
             **self._rel(thread, reply),
         }
         if not await self._room_send(room_id, content):
@@ -386,7 +401,7 @@ async def main(ctx: Context) -> None:
             "To reply where a message came from, reuse its interface_path."
         ),
         resolve_names=True,
-        capabilities=["send_file", "activity", "avatar"],
+        capabilities=["send_file", "send_voice", "activity", "avatar"],
     )
     sync = asyncio.ensure_future(bridge.sync_forever(ctx.stopping))
     try:

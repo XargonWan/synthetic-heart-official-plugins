@@ -112,6 +112,19 @@ def msgtype_for(kind: str) -> str:
     )
 
 
+def voice_fields(duration: float | None) -> dict[str, Any]:
+    """What makes an audio message a **voice message** in a Matrix client (Element shows its
+    voice player and waveform bar for it, not a file with a play button).
+
+    ``org.matrix.msc3245.voice`` marks it; ``org.matrix.msc1767.audio`` carries the length in
+    milliseconds. Both are what the clients in use read today (MSC3245, MSC1767).
+    """
+    audio: dict[str, Any] = {}
+    if duration:
+        audio["duration"] = round(duration * 1000)
+    return {"org.matrix.msc3245.voice": {}, "org.matrix.msc1767.audio": audio}
+
+
 def chat_type(member_count: int | None) -> str:
     """A room of two or fewer is a private chat."""
     return "private" if member_count is not None and member_count <= 2 else "group"
@@ -139,3 +152,10 @@ def invite_allowed(
 def room_allowed(allowed: set[str], room_id: str, alias: str | None) -> bool:
     """An empty allow list means every room."""
     return not allowed or room_id in allowed or (alias is not None and alias in allowed)
+
+
+def seconds(value: Any) -> float | None:
+    """A length in seconds the Core measured for an audio attachment, when it is a sane one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0 < value < 24 * 3600 else None

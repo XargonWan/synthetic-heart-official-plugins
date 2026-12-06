@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-06"
+notes = [
+    "A spoken reply is a real voice message: Element and the other clients play it as one, with its length, instead of showing an audio file. A music track the synth sends stays a file.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-12-01"
 notes = [
@@ -33,6 +40,7 @@ function = "main"
 id = "matrix"
 # matrix/<room> in a room, matrix/<room>/<thread event> inside a thread.
 paths = ["matrix/{chat}", "matrix/{chat}/{thread}"]
+voice_format = "ogg_opus"  # Element and the other clients play a voice message as Ogg/Opus
 
 [permissions]
 capabilities = ["log", "config", "stats", "interfaces.register", "interfaces.inbound"]

@@ -419,6 +419,67 @@ class TestOutbound:
         assert [u["size"] for u in client.uploads] == [10, 10]
 
     @pytest.mark.asyncio
+    async def test_a_voice_message_is_one_for_the_clients_and_a_track_is_not(
+        self, tmp_path: Path
+    ) -> None:
+        b, client, _ = bridge()
+        clip = tmp_path / "say.ogg"
+        clip.write_bytes(b"x" * 10)
+        item = {
+            "path": str(clip),
+            "name": "say.ogg",
+            "mime_type": "audio/ogg",
+            "kind": "audio",
+            "duration": 3.2,
+        }
+        assert (
+            await b.send(
+                "matrix",
+                self.payload(text="", attachments=[item], send_as_voice=True),
+                {},
+            )
+        )["ok"]
+        assert (await b.send("matrix", self.payload(text="", attachments=[item]), {}))[
+            "ok"
+        ]
+        spoken, track = (c for _, c in client.sent)
+        assert spoken["msgtype"] == track["msgtype"] == "m.audio"
+        assert spoken["org.matrix.msc3245.voice"] == {}
+        assert spoken["org.matrix.msc1767.audio"] == {"duration": 3200}
+        assert (
+            spoken["info"]["duration"] == 3200
+            and spoken["info"]["mimetype"] == "audio/ogg"
+        )
+        # Audio sent as a file keeps its player and its length, and is not a voice message.
+        assert track["info"]["duration"] == 3200
+        assert "org.matrix.msc3245.voice" not in track
+        assert "org.matrix.msc1767.audio" not in track
+
+    @pytest.mark.asyncio
+    async def test_a_picture_in_a_voice_message_is_still_a_picture(
+        self, tmp_path: Path
+    ) -> None:
+        b, client, _ = bridge()
+        pic = tmp_path / "a.png"
+        pic.write_bytes(b"x")
+        item = {
+            "path": str(pic),
+            "name": "a.png",
+            "mime_type": "image/png",
+            "kind": "image",
+        }
+        await b.send(
+            "matrix", self.payload(text="", attachments=[item], send_as_voice=True), {}
+        )
+        assert "org.matrix.msc3245.voice" not in client.sent[0][1]
+
+    def test_the_interface_asks_for_voice_messages_in_ogg_opus_and_offers_them(
+        self,
+    ) -> None:
+        m = load_manifest(SOURCE / "synth-extension.toml")
+        assert m.provides.interfaces[0].voice_format == "ogg_opus"
+
+    @pytest.mark.asyncio
     async def test_typing_names_and_the_avatar(self) -> None:
         b, client, ctx = bridge({"MATRIX_USE_SYNTH_AVATAR": True})
         await b.activity("matrix", "matrix/!r:hs/$t", "typing")
