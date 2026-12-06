@@ -27,7 +27,7 @@ def _load() -> tuple[Any, Any, Any]:
         return modules
     finally:
         sys.path.remove(str(SOURCE))
-        for name in ("convert", "ext_main", "calls", "voice"):
+        for name in ("convert", "ext_main", "calls", "voice", "voice_message"):
             sys.modules.pop(name, None)
 
 
@@ -398,7 +398,9 @@ class TestLiveMode:
     def chunk(self, seconds: float = 0.1, rate: int = 24000) -> bytes:
         return b"\x10\x00" * int(seconds * rate)
 
-    def test_the_models_voice_becomes_48_khz_stereo_and_joins_without_a_gap(self) -> None:
+    def test_the_models_voice_becomes_48_khz_stereo_and_joins_without_a_gap(
+        self,
+    ) -> None:
         first, state = voice.stream_to_playback(self.chunk(), 24000)
         second, state = voice.stream_to_playback(self.chunk(), 24000, state)
         assert len(first) == pytest.approx(voice.RATE * 0.1 * 4, abs=16)

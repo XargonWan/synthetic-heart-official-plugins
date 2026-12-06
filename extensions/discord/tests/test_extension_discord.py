@@ -31,7 +31,7 @@ def _load() -> Any:
         return importlib.import_module("ext_main")
     finally:
         sys.path.remove(str(SOURCE))
-        for name in ("convert", "ext_main", "calls", "voice"):
+        for name in ("convert", "ext_main", "calls", "voice", "voice_message"):
             sys.modules.pop(name, None)
 
 
@@ -460,6 +460,134 @@ class TestOutbound:
             ("look", "one.png"),
             (None, "two.png"),
         ]
+
+    # --- voice messages -------------------------------------------------------------------
+
+    def voice_channel(self, rig: SimpleNamespace, fail: bool = False) -> Channel:
+        """A channel that also records what goes through the low-level voice-message path."""
+        channel = self.prepare(rig)
+        posted: list[Any] = []
+
+        async def get_channel() -> Channel:
+            return channel
+
+        async def send_message(channel_id: int, *, params: Any) -> dict[str, Any]:
+            if fail:
+                raise discord.HTTPException(
+                    SimpleNamespace(status=400, reason="bad"), "no voice here"
+                )
+            posted.append((channel_id, params.payload, params.multipart))
+            return {"id": "1"}
+
+        channel._get_channel = get_channel
+        channel._state = SimpleNamespace(
+            http=SimpleNamespace(send_message=send_message),
+            create_message=lambda **kw: None,
+        )
+        channel.posted = posted
+        return channel
+
+    @staticmethod
+    def spoken(path: Path, **extra: Any) -> dict[str, Any]:
+        return {
+            "text": "",
+            "interface_path": "discord_bot/11/22",
+            "send_as_voice": True,
+            "attachments": [
+                {
+                    "path": str(path),
+                    "name": path.name,
+                    "kind": "audio",
+                    "duration": 2.5,
+                    "waveform": [0, 128, 255],
+                    **extra,
+                }
+            ],
+        }
+
+    @pytest.mark.asyncio
+    async def test_a_spoken_reply_is_a_discord_voice_message(
+        self, rig: SimpleNamespace
+    ) -> None:
+        import json
+
+        channel = self.voice_channel(rig)
+        clip = rig.tmp / "reply.ogg"
+        clip.write_bytes(b"OggS")
+        result = await rig.bridge.send("discord_bot", self.spoken(clip), {})
+        assert result == {"ok": True}
+        assert channel.sent == []  # nothing went out as a plain attachment
+        [(channel_id, _, multipart)] = channel.posted
+        assert channel_id == 22
+        body = json.loads(
+            next(p["value"] for p in multipart if p["name"] == "payload_json")
+        )
+        assert body["flags"] == 8192  # IS_VOICE_MESSAGE
+        assert "content" not in body  # a voice message takes no text
+        [entry] = body["attachments"]
+        assert entry["filename"] == "voice-message.ogg"
+        assert entry["duration_secs"] == 2.5
+        import base64
+
+        assert list(base64.b64decode(entry["waveform"])) == [0, 128, 255]
+
+    @pytest.mark.asyncio
+    async def test_the_text_of_a_voice_message_follows_as_a_message(
+        self, rig: SimpleNamespace
+    ) -> None:
+        channel = self.voice_channel(rig)
+        clip = rig.tmp / "reply.ogg"
+        clip.write_bytes(b"OggS")
+        payload = self.spoken(clip)
+        payload["text"] = "what I said"
+        await rig.bridge.send("discord_bot", payload, {})
+        assert len(channel.posted) == 1
+        assert channel.sent == [
+            ("what I said", None)
+        ]  # not lost: a voice message has none
+
+    @pytest.mark.asyncio
+    async def test_a_track_stays_a_file_even_when_it_is_ogg(
+        self, rig: SimpleNamespace
+    ) -> None:
+        channel = self.voice_channel(rig)
+        clip = rig.tmp / "song.ogg"
+        clip.write_bytes(b"OggS")
+        payload = self.spoken(clip)
+        del payload["send_as_voice"]  # the synth sent a file, not a spoken message
+        await rig.bridge.send("discord_bot", payload, {})
+        assert channel.posted == []
+        assert [f.filename for _, f in channel.sent] == ["song.ogg"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "extra, name",
+        [
+            ({"duration": None}, "reply.ogg"),  # the Core could not measure it
+            ({}, "reply.mp3"),  # Discord plays only Ogg as a voice message
+            ({"kind": "document"}, "reply.ogg"),
+        ],
+    )
+    async def test_what_cannot_be_a_voice_message_goes_as_a_file(
+        self, rig: SimpleNamespace, extra: dict[str, Any], name: str
+    ) -> None:
+        channel = self.voice_channel(rig)
+        clip = rig.tmp / name
+        clip.write_bytes(b"x")
+        await rig.bridge.send("discord_bot", self.spoken(clip, **extra), {})
+        assert channel.posted == []
+        assert [f.filename for _, f in channel.sent] == [name]
+
+    @pytest.mark.asyncio
+    async def test_a_refused_voice_message_is_sent_as_a_file_not_lost(
+        self, rig: SimpleNamespace
+    ) -> None:
+        channel = self.voice_channel(rig, fail=True)
+        clip = rig.tmp / "reply.ogg"
+        clip.write_bytes(b"OggS")
+        result = await rig.bridge.send("discord_bot", self.spoken(clip), {})
+        assert result == {"ok": True}
+        assert [f.filename for _, f in channel.sent] == ["reply.ogg"]
 
     @pytest.mark.asyncio
     async def test_a_user_id_is_a_direct_message(self, rig: SimpleNamespace) -> None:

@@ -22,6 +22,7 @@ from typing import Any
 import aiohttp
 import calls
 import convert
+import voice_message
 import discord
 
 from synth_sdk.runtime import Context
@@ -279,13 +280,18 @@ class Bridge:
             return {"ok": False, "error": "nothing to send"}
         try:
             if attachments:
-                for index, item in enumerate(attachments):
+                voice = bool(payload.get("send_as_voice"))
+                rest = list(chunks)  # the text a file did not take as its caption
+                for item in attachments:
+                    if voice and await self._post_voice(target, item, reply):
+                        reply = None  # a voice message takes no text: it follows alone
+                        continue
                     file = discord.File(
                         str(item["path"]), filename=str(item.get("name") or "") or None
                     )
-                    first = chunks[0] if index == 0 and chunks else None
-                    await self._post(target, first, file, reply if index == 0 else None)
-                rest = chunks[1:]
+                    caption = rest.pop(0) if rest else None
+                    await self._post(target, caption, file, reply)
+                    reply = None
             else:
                 await self._post(target, chunks[0], None, reply)
                 rest = chunks[1:]
@@ -297,6 +303,37 @@ class Bridge:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
         self.ctx.stats.incr("outbound")
         return {"ok": True}
+
+    async def _post_voice(
+        self, target: Any, item: dict[str, Any], reply: int | None
+    ) -> bool:
+        """Send ``item`` as a Discord **voice message** (the player with the waveform, not an
+        audio file). Returns False when it cannot be one, so the caller sends it as a file:
+        no length known, not Ogg, or Discord (or a discord.py that changed) refuses it."""
+        if item.get("kind") != "audio" or not item.get("duration"):
+            return False
+        path = str(item["path"])
+        if not path.lower().endswith(".ogg"):
+            return False  # Discord plays only Ogg/Opus as a voice message
+        try:
+            file = voice_message.voice_file(
+                path, float(item["duration"]), list(item.get("waveform") or [])
+            )
+            channel = await target._get_channel()
+            reference = None
+            if reply is not None:
+                reference = discord.MessageReference(
+                    message_id=reply, channel_id=channel.id, fail_if_not_exists=False
+                ).to_message_reference_dict()
+            with voice_message.voice_parameters(file, reference) as params:
+                data = await target._state.http.send_message(channel.id, params=params)
+            target._state.create_message(channel=channel, data=data)
+            return True
+        except (discord.HTTPException, AttributeError, TypeError, ValueError) as exc:
+            self.ctx.log.warning(
+                f"voice message not accepted, sent as a file: {type(exc).__name__}: {exc}"
+            )
+            return False
 
     @staticmethod
     async def _post(
@@ -523,6 +560,7 @@ class Bridge:
             capabilities=[
                 "send_file",
                 "send_audio",
+                "send_voice",
                 "activity",
                 "reaction",
                 "avatar",

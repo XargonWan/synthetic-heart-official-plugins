@@ -7,6 +7,13 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.2"
+date = "2026-12-06"
+notes = [
+    "A spoken reply is a real Discord voice message (the player with its waveform), not an audio file. If Discord does not accept it, it is sent as a file instead. A music track the synth sends stays a file.",
+]
+
+[[changelog]]
 version = "0.2.1"
 date = "2026-12-01"
 notes = [
@@ -39,6 +46,7 @@ paths = [
 # What the Core may assume about this platform.
 voice_input_tts_only = true       # speech only for spoken messages
 speech_as_media = true            # a spoken reply is sent as an audio attachment
+voice_format = "ogg_opus"         # a Discord voice message is Ogg/Opus
 actions = ["join_voice_discord", "leave_voice_discord"]
 
 [permissions]
