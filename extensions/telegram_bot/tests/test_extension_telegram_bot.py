@@ -379,6 +379,62 @@ class TestInbound:
         assert [c.params["file_id"] for c in telegram.sent("getFile")] == ["BIG"]
 
     @pytest.mark.asyncio
+    async def test_a_reply_to_a_photo_brings_the_photo_with_it(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        await start(rig, ptb_lib, telegram)
+        telegram.files["BIG"] = PNG
+        photo = [
+            {
+                "file_id": "BIG",
+                "file_unique_id": "b",
+                "width": 9,
+                "height": 9,
+                "file_size": len(PNG),
+            }
+        ]
+        update = private_message("what is that?", message_id=9)
+        update["reply_to_message"] = {
+            "message_id": 3,
+            "date": 1700000000,
+            "chat": {"id": 42, "type": "private"},
+            "from": {"id": 6, "is_bot": False, "first_name": "Carol"},
+            "photo": photo,
+        }
+        telegram.push_update(update)
+        await wait_for(lambda: rig.messaging.enqueued)
+        message = rig.messaging.enqueued[0]["message"]
+        [att] = message.attachments
+        assert Path(att["path"]).read_bytes() == PNG
+        # What Iris sees in it is filed under the photo's own message, not under the reply.
+        assert message.media_source_message_id == "3"
+        assert message.reply_to_message.photo is True
+
+    @pytest.mark.asyncio
+    async def test_a_quoted_song_or_a_reply_with_its_own_photo_brings_nothing(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        await start(rig, ptb_lib, telegram)
+        update = private_message("nice song", message_id=9)
+        update["reply_to_message"] = {
+            "message_id": 3,
+            "date": 1700000000,
+            "chat": {"id": 42, "type": "private"},
+            "from": {"id": 6, "is_bot": False, "first_name": "Carol"},
+            "audio": {
+                "file_id": "A1",
+                "file_unique_id": "a",
+                "duration": 9,
+                "file_size": 9,
+            },
+        }
+        telegram.push_update(update)
+        await wait_for(lambda: rig.messaging.enqueued)
+        message = rig.messaging.enqueued[0]["message"]
+        assert not getattr(message, "attachments", None)
+        assert telegram.sent("getFile") == []
+
+    @pytest.mark.asyncio
     async def test_a_voice_note_is_marked_as_spoken(
         self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
     ) -> None:

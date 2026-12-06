@@ -11,6 +11,7 @@ version = "0.2.4"
 date = "2026-12-06"
 notes = [
     "A reply to a picture, sticker, voice message or file is quoted with what kind of media it was (and what the Core saw in it), not as an empty quote.",
+    "A reply to someone's picture or file (up to 10 MB) brings that file with the reply, so the synth can see what the reply is about.",
 ]
 
 [[changelog]]

@@ -33,6 +33,9 @@ BACKOFF_START = 1.0
 BACKOFF_MAX = 60.0
 #: Files larger than this are not downloaded (the Core refuses them anyway).
 MAX_DOWNLOAD = 25 * 1024 * 1024
+#: The media of a message that was replied to is fetched only up to this size: a reply is not
+#: always meant for the synth (the Core decides that later), so the download stays small.
+MAX_QUOTED_DOWNLOAD = 10 * 1024 * 1024
 #: Longest wait honoured for a Telegram flood-control answer.
 MAX_RETRY_AFTER = 30.0
 
@@ -64,10 +67,28 @@ class Bridge:
                             "mime_type": ref.mime_type,
                         }
                     )
+            quoted = False
+            if not attachments:
+                # A reply to someone's photo, sticker or voice note: the reply is about that
+                # media, so it travels with the reply (the Core files what it sees in it
+                # under the quoted message, and drops it if the reply was not for the synth).
+                for ref in item.quoted_media:
+                    saved = await self._download(ref, limit=MAX_QUOTED_DOWNLOAD)
+                    if saved is not None:
+                        files.append(saved)
+                        attachments.append(
+                            {
+                                "path": str(saved),
+                                "filename": ref.filename,
+                                "mime_type": ref.mime_type,
+                            }
+                        )
+                        quoted = True
             await self.ctx.interfaces.inbound(
                 convert.INTERFACE_ID,
                 item.path,
                 attachments=attachments or None,
+                attachments_are_quoted=quoted,
                 **item.kwargs(),
             )
             self.ctx.stats.incr("inbound")
@@ -79,8 +100,10 @@ class Bridge:
                 with contextlib.suppress(OSError):
                     path.unlink()
 
-    async def _download(self, ref: convert.MediaRef) -> Path | None:
-        if ref.size is not None and ref.size > MAX_DOWNLOAD:
+    async def _download(
+        self, ref: convert.MediaRef, *, limit: int = MAX_DOWNLOAD
+    ) -> Path | None:
+        if ref.size is not None and ref.size > limit:
             self.ctx.log.warning(f"skipping {ref.filename}: {ref.size} bytes")
             return None
         target = self.ctx.inbox_path(ref.filename)

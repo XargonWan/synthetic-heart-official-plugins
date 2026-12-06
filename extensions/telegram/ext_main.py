@@ -31,6 +31,13 @@ from synth_sdk.runtime import Context
 
 #: Files larger than this are not downloaded (the Core refuses them anyway).
 MAX_DOWNLOAD = 25 * 1024 * 1024
+#: The media of a message that was replied to is fetched only up to this size: a reply is not
+#: always meant for the synth (the Core decides that later), so the download stays small.
+MAX_QUOTED_DOWNLOAD = 10 * 1024 * 1024
+#: Kinds of quoted media handed to the Core with the reply.
+QUOTED_KINDS = frozenset(
+    {"photo", "sticker", "voice", "video_note", "video", "document"}
+)
 #: Longest wait honoured for a flood-control answer.
 MAX_FLOOD_WAIT = 30.0
 #: Messages remembered as handled, so recovery and a re-delivered update never run twice.
@@ -95,11 +102,12 @@ class Bridge:
             datetime.now(timezone.utc),
             float(await self._int("TELEGRAM_BACKLOG_MAX_AGE_SECONDS", 120)),
         )
-        reply = await self._reply_of(raw, thread)
+        reply, replied = await self._reply_of(raw, thread)
 
         files: list[Path] = []
         attachments: list[dict[str, Any]] = []
         try:
+            quoted = False
             if not backlog:
                 for kind, name, mime in media:
                     saved = await self._download(raw, name)
@@ -108,6 +116,27 @@ class Bridge:
                         attachments.append(
                             {"path": str(saved), "filename": name, "mime_type": mime}
                         )
+                if not media and replied is not None:
+                    # A reply to someone's photo, sticker or voice note: the reply is about
+                    # that media, so it travels with the reply (the Core files what it sees
+                    # in it under the quoted message, and drops it if the reply was not for
+                    # the synth).
+                    for kind, name, mime in convert.media_kinds(replied):
+                        if kind not in QUOTED_KINDS:
+                            continue
+                        saved = await self._download(
+                            replied, name, limit=MAX_QUOTED_DOWNLOAD
+                        )
+                        if saved is not None:
+                            files.append(saved)
+                            attachments.append(
+                                {
+                                    "path": str(saved),
+                                    "filename": name,
+                                    "mime_type": mime,
+                                }
+                            )
+                            quoted = True
             sender_name = convert.full_name(sender) or str(sender.id)
             await self.ctx.interfaces.inbound(
                 convert.INTERFACE_ID,
@@ -126,6 +155,7 @@ class Bridge:
                 reply_to=reply,
                 forwarded_from=await self._forward_of(raw),
                 attachments=attachments or None,
+                attachments_are_quoted=quoted,
                 is_voice_input=convert.is_spoken(raw) and not backlog,
                 timestamp=raw.date.isoformat() if raw.date else None,
                 backlog=backlog,
@@ -150,25 +180,30 @@ class Bridge:
             self.ctx.log.debug(f"forward origin not fetched: {type(exc).__name__}")
         return convert.forward_block(raw, origin)
 
-    async def _reply_of(self, raw: Any, thread: int | None) -> dict[str, Any] | None:
+    async def _reply_of(
+        self, raw: Any, thread: int | None
+    ) -> tuple[dict[str, Any] | None, Any]:
+        """The ``reply_to`` block of the message being answered, and that message."""
         reply = getattr(raw, "reply_to", None)
         if reply is None or not getattr(reply, "reply_to_msg_id", None):
-            return None
+            return None, None
         # A plain forum-topic message "replies" to the topic header: not a quote.
         if thread and not getattr(reply, "reply_to_top_id", None):
-            return None
+            return None, None
         try:
             replied = await raw.get_reply_message()
             sender = await replied.get_sender() if replied is not None else None
         except Exception as exc:  # noqa: BLE001 - network, or a deleted message
             self.ctx.log.debug(f"replied message not fetched: {type(exc).__name__}")
-            return None
-        return convert.reply_block(replied, sender)
+            return None, None
+        return convert.reply_block(replied, sender), replied
 
-    async def _download(self, raw: Any, name: str) -> Path | None:
+    async def _download(
+        self, raw: Any, name: str, *, limit: int = MAX_DOWNLOAD
+    ) -> Path | None:
         doc = getattr(raw, "document", None) or getattr(raw, "file", None)
         size = getattr(doc, "size", None)
-        if isinstance(size, int) and size > MAX_DOWNLOAD:
+        if isinstance(size, int) and size > limit:
             self.ctx.log.warning(f"skipping {name}: {size} bytes")
             return None
         target = self.ctx.inbox_path(name)

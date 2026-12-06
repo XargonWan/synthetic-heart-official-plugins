@@ -140,6 +140,26 @@ class MediaRef:
     filename: str
     mime_type: str
     size: int | None = None
+    #: ``photo``, ``document``, ``voice``... (the Bot API attribute it came from).
+    kind: str = ""
+
+
+#: What of a quoted message is handed to the Core with the reply (a song or a GIF is not).
+QUOTED_KINDS = frozenset(
+    {"photo", "document", "voice", "video", "video_note", "sticker"}
+)
+
+
+def quoted_media_refs(message: Any, reply: dict[str, Any] | None) -> list[MediaRef]:
+    """The media of the message ``message`` replies to, for the reply to carry.
+
+    Only when the reply is a real one (``reply`` is what :func:`reply_info` made of it) and
+    has no media of its own.
+    """
+    original = getattr(message, "reply_to_message", None)
+    if reply is None or original is None or media_refs(message):
+        return []
+    return [ref for ref in media_refs(original) if ref.kind in QUOTED_KINDS]
 
 
 def media_refs(message: Any) -> list[MediaRef]:
@@ -154,6 +174,7 @@ def media_refs(message: Any) -> list[MediaRef]:
                 "photo.jpg",
                 "image/jpeg",
                 getattr(best, "file_size", None),
+                "photo",
             )
         )
     for attr, default_name, default_mime in (
@@ -174,6 +195,7 @@ def media_refs(message: Any) -> list[MediaRef]:
                 getattr(item, "file_name", None) or default_name,
                 getattr(item, "mime_type", None) or default_mime,
                 getattr(item, "file_size", None),
+                attr,
             )
         )
     return refs
@@ -197,6 +219,8 @@ class Inbound:
     chat_title: str | None
     reply_to: dict[str, Any] | None
     media: list[MediaRef] = field(default_factory=list)
+    #: The media of the message this one replies to, when the reply has none of its own.
+    quoted_media: list[MediaRef] = field(default_factory=list)
     #: The message was spoken (voice note or video note).
     is_voice_input: bool = False
     #: Who first said it, when the message is a forward.
@@ -233,6 +257,7 @@ def inbound_from_message(message: Any) -> Inbound | None:
     if not text and not media:
         return None
     thread = message_thread(message)
+    reply = reply_info(message)
     chat_type = "private" if str(getattr(chat, "type", "")) == "private" else "group"
     return Inbound(
         path=build_path(chat.id, thread),
@@ -251,8 +276,9 @@ def inbound_from_message(message: Any) -> Inbound | None:
         chat_title=getattr(chat, "title", None)
         or getattr(chat, "username", None)
         or None,
-        reply_to=reply_info(message),
+        reply_to=reply,
         media=media,
+        quoted_media=quoted_media_refs(message, reply),
         is_voice_input=bool(
             getattr(message, "voice", None) or getattr(message, "video_note", None)
         ),

@@ -141,6 +141,26 @@ class Bridge:
                     }
                 )
                 voice = voice or convert.audio_kind(mime, attachment.filename)
+            quoted = False
+            if not attachments and replied is not None:
+                # A reply to someone's picture or file: the reply is about that media, so it
+                # travels with the reply (the Core files what it sees in it under the quoted
+                # message, and drops it if the reply was not for the synth).
+                for attachment in getattr(replied, "attachments", None) or []:
+                    if attachment.size > convert.MAX_QUOTED_DOWNLOAD:
+                        continue
+                    target = self.ctx.inbox_path(attachment.filename)
+                    target.write_bytes(await attachment.read())
+                    files.append(target)
+                    attachments.append(
+                        {
+                            "path": str(target),
+                            "filename": attachment.filename,
+                            "mime_type": attachment.content_type
+                            or "application/octet-stream",
+                        }
+                    )
+                    quoted = True
             notes: list[str] = []
             for sticker in getattr(message, "stickers", []):
                 kind = str(
@@ -184,6 +204,7 @@ class Bridge:
                 skip_mention_check=voice,
                 timestamp=message.created_at.isoformat(),
                 attachments=attachments or None,
+                attachments_are_quoted=quoted,
             )
             self.ctx.stats.incr("inbound")
         finally:

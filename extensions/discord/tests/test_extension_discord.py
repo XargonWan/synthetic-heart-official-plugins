@@ -252,6 +252,77 @@ class TestInbound:
         }
 
     @pytest.mark.asyncio
+    async def test_a_reply_to_a_picture_brings_the_picture_with_it(
+        self, rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(discord, "Message", Message)
+        seen: dict[str, bytes] = {}
+
+        async def inbound(interface_id: str, path: str, **kw: Any) -> dict[str, Any]:
+            for item in kw["attachments"] or []:
+                seen[item["filename"]] = Path(item["path"]).read_bytes()
+            rig.ctx.inbound.append(kw)
+            return {}
+
+        rig.ctx.interfaces.inbound = inbound
+        channel = Channel(22, "general", GUILD)
+        bob = SimpleNamespace(id=7, name="bob", display_name="Bob", bot=False)
+        photo = Message(
+            50,
+            bob,
+            "",
+            channel,
+            GUILD,
+            attachments=[Attachment("cat.png", "image/png", b"PNG")],
+        )
+        ref = SimpleNamespace(resolved=photo, message_id=50)
+        await rig.bridge.on_message(
+            Message(104, ALICE, "what is that?", channel, GUILD, reference=ref)
+        )
+        [call] = rig.ctx.inbound
+        assert seen == {"cat.png": b"PNG"}
+        assert call["attachments_are_quoted"] is True
+        assert call["reply_to"]["media"] == ["attachments"]
+        assert not list(rig.tmp.glob("in-*"))  # nothing left behind
+
+    @pytest.mark.asyncio
+    async def test_a_reply_with_its_own_file_or_to_a_huge_one_brings_no_quoted_file(
+        self, rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(discord, "Message", Message)
+        channel = Channel(22, "general", GUILD)
+        bob = SimpleNamespace(id=7, name="bob", display_name="Bob", bot=False)
+        huge = Attachment("film.mkv", "video/x-matroska", b"x")
+        huge.size = 11 * 1024 * 1024
+        ref = SimpleNamespace(
+            resolved=Message(50, bob, "", channel, GUILD, attachments=[huge]),
+            message_id=50,
+        )
+        await rig.bridge.on_message(
+            Message(104, ALICE, "thoughts?", channel, GUILD, reference=ref)
+        )
+        small = Attachment("cat.png", "image/png", b"PNG")
+        ref2 = SimpleNamespace(
+            resolved=Message(51, bob, "", channel, GUILD, attachments=[small]),
+            message_id=51,
+        )
+        await rig.bridge.on_message(
+            Message(
+                105,
+                ALICE,
+                "and mine",
+                channel,
+                GUILD,
+                reference=ref2,
+                attachments=[Attachment("mine.png", "image/png", b"MINE")],
+            )
+        )
+        first, second = rig.ctx.inbound
+        assert first["attachments"] is None and first["attachments_are_quoted"] is False
+        assert [a["filename"] for a in second["attachments"]] == ["mine.png"]
+        assert second["attachments_are_quoted"] is False
+
+    @pytest.mark.asyncio
     async def test_roles_are_spelled_by_name(self, rig: SimpleNamespace) -> None:
         await rig.bridge.on_message(
             Message(

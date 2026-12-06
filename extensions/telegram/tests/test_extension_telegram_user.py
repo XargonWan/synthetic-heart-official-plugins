@@ -456,6 +456,75 @@ class TestInbound:
         assert quoted.from_user.full_name == "Bob"
 
     @pytest.mark.asyncio
+    async def test_a_reply_to_a_photo_brings_the_photo_with_it(
+        self, rig: Rig, tmp_path: Path
+    ) -> None:
+        await connected(rig, tmp_path)
+        rig.control.make_file("p.jpg", PNG)
+        bob = {"type": "user", "id": 7, "first_name": "Bob", "username": "bob_x"}
+        photo = {"kind": "photo", "file": "p.jpg", "size": len(PNG)}
+        rig.control.deliver(
+            **message(
+                "what is that?", chat=GROUP, date=datetime.now(timezone.utc).isoformat(),
+                reply_to={"msg_id": 3},
+                replied={"id": 3, "chat": GROUP, "sender": bob, "text": "", "media": photo, "date": "2026-01-01T00:00:00+00:00"},
+            )
+        )  # fmt: skip
+        await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
+        wrapped = rig.messaging.enqueued[0]["message"]
+        assert Path(wrapped.attachments[0]["path"]).read_bytes() == PNG
+        # What Iris sees in it is filed under the photo's own message, not under the reply.
+        assert wrapped.media_source_message_id == "3"
+        assert wrapped.reply_to_message.photo is True
+
+    @pytest.mark.asyncio
+    async def test_a_reply_with_its_own_media_does_not_also_bring_the_quoted_one(
+        self, rig: Rig, tmp_path: Path
+    ) -> None:
+        await connected(rig, tmp_path)
+        rig.control.make_file("p.jpg", PNG)
+        rig.control.make_file("q.jpg", PNG + b"x")
+        bob = {"type": "user", "id": 7, "first_name": "Bob", "username": "bob_x"}
+        rig.control.deliver(
+            **message(
+                "and this one", chat=GROUP, date=datetime.now(timezone.utc).isoformat(),
+                media={"kind": "photo", "file": "q.jpg", "size": 5},
+                reply_to={"msg_id": 3},
+                replied={"id": 3, "chat": GROUP, "sender": bob, "text": "", "media": {"kind": "photo", "file": "p.jpg", "size": 5}, "date": "2026-01-01T00:00:00+00:00"},
+            )
+        )  # fmt: skip
+        await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
+        wrapped = rig.messaging.enqueued[0]["message"]
+        assert [Path(a["path"]).read_bytes() for a in wrapped.attachments] == [
+            PNG + b"x"
+        ]
+        assert not hasattr(wrapped, "media_source_message_id")
+
+    @pytest.mark.asyncio
+    async def test_a_quoted_file_that_is_too_big_is_left_where_it_is(
+        self, rig: Rig, tmp_path: Path
+    ) -> None:
+        await connected(rig, tmp_path)
+        bob = {"type": "user", "id": 7, "first_name": "Bob", "username": "bob_x"}
+        big = {
+            "kind": "document",
+            "file": "big.bin",
+            "name": "big.bin",
+            "size": 11 * 1024 * 1024,
+        }
+        rig.control.deliver(
+            **message(
+                "thoughts?", chat=GROUP, date=datetime.now(timezone.utc).isoformat(),
+                reply_to={"msg_id": 3},
+                replied={"id": 3, "chat": GROUP, "sender": bob, "text": "", "media": big, "date": "2026-01-01T00:00:00+00:00"},
+            )
+        )  # fmt: skip
+        await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
+        wrapped = rig.messaging.enqueued[0]["message"]
+        assert not getattr(wrapped, "attachments", None)
+        assert wrapped.text == "thoughts?"
+
+    @pytest.mark.asyncio
     async def test_commands_are_answered_by_the_core(
         self, rig: Rig, tmp_path: Path
     ) -> None:
