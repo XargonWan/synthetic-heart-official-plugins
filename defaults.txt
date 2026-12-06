@@ -9,3 +9,4 @@ official/protocol_fish
 official/vox_kitten
 official/auris_vosk
 official/document_skill
+official/weather

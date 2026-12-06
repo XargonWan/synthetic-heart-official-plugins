@@ -1,0 +1,62 @@
+schema = 1
+
+[extension]
+id = "official/weather"
+name = "Weather"
+description = "Tells the synth what the weather is like where it lives, in every prompt, and can send the trainer a daily weather update."
+author = "XargonWan"
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-12-06"
+notes = [
+    "First release: the weather of the place the synth lives in rides every prompt, and an optional daily update is asked of the model for the chat the operator names.",
+]
+
+[compat]
+core_api = ">=0.1,<1"
+
+[entry]
+module = "ext_main"
+function = "main"
+
+[provides]
+actions = ["trigger_weather_report"]
+
+[permissions]
+capabilities = ["log", "config", "storage", "core.info", "actions.provide", "chats.deliver"]
+network = ["wttr.in:443"]
+
+[python]
+requirements = ["httpx>=0.27"]
+
+[config.WEATHER_FETCH_TIME]
+type = "int"
+label = "Weather Fetch Interval"
+description = "Minutes between weather data fetches."
+default = 60
+
+[config.WEATHER_DAILY_REPORT_ENABLED]
+type = "bool"
+label = "Daily Weather Report"
+description = "Ask the synth to send a weather update every day at the time below."
+default = false
+
+[config.WEATHER_DAILY_REPORT_TIME]
+type = "string"
+label = "Daily Weather Report Time"
+description = "Local time (HH:MM) of the daily update."
+default = "06:00"
+
+[config.WEATHER_DAILY_REPORT_LANGUAGE]
+type = "string"
+label = "Daily Weather Report Language"
+description = "Language of the update (for example Italian). Empty: the synth's own."
+default = ""
+
+[config.WEATHER_DAILY_REPORT_TO]
+type = "string"
+label = "Daily Weather Report Chat"
+description = "Where the update goes: a chat path such as telegram_bot/12345, or an interface id for its trainer."
+default = ""
+chat = true
