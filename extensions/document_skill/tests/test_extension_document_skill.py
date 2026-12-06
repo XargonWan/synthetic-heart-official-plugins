@@ -88,6 +88,7 @@ def test_the_manifest_asks_for_the_least() -> None:
     assert MANIFEST.id == "official/document_skill"
     assert set(MANIFEST.permissions.capabilities) == {
         "log",
+        "config",  # the pause settings
         "actions.provide",
         "voice.synthesize",  # to read a document aloud on the avatar
         "voice.play",
@@ -109,8 +110,8 @@ def test_the_actions_are_the_manifests_and_take_a_file() -> None:
     assert set(ext.SPECS) == set(names)
     clean = clean_specs(ext.SPECS, names)
     for name in names:
-        if name == "document_stop_reading":
-            continue  # takes nothing
+        if name in ("document_stop_reading", "document_reading_status"):
+            continue  # take nothing
         assert clean[name]["fields"]["path"]["type"] == "file"
         assert (
             "filesystem" in clean[name]["external_effects"]
@@ -229,6 +230,7 @@ class FakeCtx:
         self.played: list[str] = []
         self.warnings: list[str] = []
         self.voice_missing = False
+        self.settings: dict[str, Any] = {}  # the defaults: pause after each chapter
         self.watched = True
         self.clip_dir = Path(tempfile.mkdtemp())
         ctx = self
@@ -263,7 +265,12 @@ class FakeCtx:
                 ctx.played.append(text)
                 return ctx.watched
 
+        class Config:
+            async def all(self) -> dict[str, Any]:
+                return dict(ctx.settings)
+
         self.actions, self.log, self.voice = Actions(), Log(), Voice()
+        self.config = Config()
 
 
 async def started() -> tuple[FakeCtx, asyncio.Task[None]]:
@@ -633,8 +640,33 @@ def test_the_length_of_a_clip_comes_from_its_wav_header_or_its_text(
     assert reader.clip_seconds(other, "") == reader.MIN_CLIP_SECONDS
 
 
+@pytest.fixture(autouse=True)
+def clips_play_instantly(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def instant(seconds: float) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(ext, "wait_for_clip", instant)
+
+
+async def played(ctx: FakeCtx, count: int) -> None:
+    for _ in range(400):
+        if len(ctx.played) >= count:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"only {len(ctx.played)} parts were played")
+
+
+async def idle(ctx: FakeCtx) -> None:
+    for _ in range(400):
+        status = await ctx.handler("document_reading_status", {}, {})
+        if not status["data"]["reading"]:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("the reading did not end")
+
+
 @pytest.mark.asyncio
-async def test_the_avatar_action_reads_a_document_and_the_stop_action_stops_it(
+async def test_a_reading_stops_after_the_chapter_and_says_how_to_go_on(
     tmp_path: Path,
 ) -> None:
     ctx, task = await started()
@@ -644,23 +676,109 @@ async def test_the_avatar_action_reads_a_document_and_the_stop_action_stops_it(
             ["a text", "b text", "c text"],
             [("A", 0), ("B", 1), ("C", 2)],
         )
-        answer = await ctx.handler(
-            "document_read_on_avatar",
-            {"path": str(pdf), "first_section": 2, "engine": "e"},
-            {},
-        )
-        assert answer["status"] == "ok"
-        assert answer["data"]["parts"] == 2 and answer["data"]["split"] == "outline"
-        assert answer["data"]["titles"] == ["B", "C"]
-        for _ in range(300):
-            if len(ctx.played) == 2:
-                break
-            await asyncio.sleep(0.01)
-        assert ctx.spoken[:2] == ["b text", "c text"]  # no [Page N] marker is spoken
-        assert (await ctx.handler("document_stop_reading", {}, {}))["status"] == "ok"
+        args = {"path": str(pdf), "first_section": 2, "engine": "e"}
+        first = await ctx.handler("document_read_on_avatar", args, {})
+        assert first["status"] == "ok"
+        data = first["data"]
         assert (
-            "nothing" in (await ctx.handler("document_stop_reading", {}, {}))["message"]
+            data["parts"] == 1
+            and data["split"] == "outline"
+            and data["titles"] == ["B"]
         )
+        assert data["finished"] is False and data["next_title"] == "C"
+        assert data["continue_with"] == {"skip_parts": 1}
+        assert (
+            "ask the person" in first["message"] and "skip_parts=1" in first["message"]
+        )
+        await idle(ctx)
+        assert ctx.spoken == [
+            "b text"
+        ]  # chapter C was not read, and no [Page N] is spoken
+        again = await ctx.handler(
+            "document_read_on_avatar", {**args, "skip_parts": 1}, {}
+        )
+        assert again["data"]["titles"] == ["C"] and again["data"]["finished"] is True
+        assert "continue_with" not in again["data"]
+        await idle(ctx)
+        assert ctx.spoken == ["b text", "c text"]
+        done = await ctx.handler(
+            "document_read_on_avatar", {**args, "skip_parts": 2}, {}
+        )
+        assert done["status"] == "error" and "finished" in done["message"]
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+@pytest.mark.asyncio
+async def test_with_the_continuous_setting_on_it_reads_on_to_the_end(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        ctx.settings = {"DOCUMENT_READ_CONTINUOUS": True}
+        pdf = make_outlined_pdf(
+            tmp_path / "b.pdf", ["a", "b", "c"], [("A", 0), ("B", 1), ("C", 2)]
+        )
+        answer = await ctx.handler("document_read_on_avatar", {"path": str(pdf)}, {})
+        assert answer["data"]["parts"] == 3 and answer["data"]["finished"] is True
+        await idle(ctx)
+        assert ctx.spoken == ["a", "b", "c"]
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+@pytest.mark.asyncio
+async def test_a_reading_also_stops_after_the_set_amount_of_text_in_a_long_chapter(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        ctx.settings = {"DOCUMENT_READ_PAUSE_CHARS": 2000}
+        docx_file = make_docx(tmp_path / "a.docx", ["1. One", ""] + ["word " * 300] * 6)
+        answer = await ctx.handler(
+            "document_read_on_avatar", {"path": str(docx_file)}, {}
+        )
+        data = answer["data"]
+        assert data["parts"] >= 1 and data["finished"] is False
+        assert data["continue_with"]["skip_parts"] == data["parts"]
+        assert data["next_title"].startswith("1. One")  # still the same chapter
+        await idle(ctx)
+        assert sum(len(t) for t in ctx.spoken) < 6 * 1500
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+@pytest.mark.asyncio
+async def test_a_second_reading_waits_for_the_first_and_stop_ends_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = asyncio.Event()
+
+    async def held(seconds: float) -> None:
+        await gate.wait()  # the clip is still "playing" when the second call arrives
+
+    monkeypatch.setattr(ext, "wait_for_clip", held)
+    ctx, task = await started()
+    try:
+        pdf = make_outlined_pdf(tmp_path / "b.pdf", ["a", "b"], [("A", 0), ("B", 1)])
+        first = await ctx.handler("document_read_on_avatar", {"path": str(pdf)}, {})
+        assert first["status"] == "ok"
+        busy = await ctx.handler("document_read_on_avatar", {"path": str(pdf)}, {})
+        assert busy["status"] == "error" and "still going on" in busy["message"]
+        status = await ctx.handler("document_reading_status", {}, {})
+        assert (
+            status["data"]["reading"] is True
+            and status["data"]["parts_in_this_reading"] == 1
+        )
+        assert (await ctx.handler("document_stop_reading", {}, {}))[
+            "message"
+        ] == "reading stopped"
+        assert (await ctx.handler("document_reading_status", {}, {}))["data"][
+            "reading"
+        ] is False
     finally:
         ctx.stopping.set()
         await asyncio.wait_for(task, 5)
@@ -683,14 +801,12 @@ async def test_the_avatar_action_refuses_what_it_cannot_read_or_say(
             [line for n in range(1, 101) for line in (f"{n}. Chapter {n}", "", "text")],
         )
         ctx.voice_missing = False
-        long = await ctx.handler("document_read_on_avatar", {"path": str(many)}, {})
-        assert long["status"] == "error" and "choose a range" in long["message"]
-        ranged = await ctx.handler(
-            "document_read_on_avatar",
-            {"path": str(many), "first_section": 1, "last_section": 2},
-            {},
-        )
-        assert ranged["status"] == "ok" and ranged["data"]["parts"] == 2
+        one = await ctx.handler("document_read_on_avatar", {"path": str(many)}, {})
+        assert (
+            one["status"] == "ok" and one["data"]["parts"] == 1
+        )  # one chapter at a time
+        assert one["data"]["sections_found"] >= 100
+        await idle(ctx)
         txt = tmp_path / "a.txt"
         txt.write_text("hello")
         bad = await ctx.handler("document_read_on_avatar", {"path": str(txt)}, {})
@@ -734,6 +850,57 @@ async def test_the_avatar_action_says_so_when_nobody_has_the_webui_open(
             "document_read_on_avatar", {"path": str(docx_file)}, {}
         )
         assert answer["status"] == "error" and "WebUI" in answer["message"]
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+def test_a_stretch_ends_at_the_chapter_or_at_the_amount_of_text_whichever_is_first() -> (
+    None
+):
+    parts = [
+        ("a1", "x" * 100, 1),
+        ("a2", "x" * 100, 1),
+        ("a3", "x" * 100, 1),
+        ("b1", "y", 2),
+    ]
+    plan = documents.plan_stretch
+    take, left = plan(parts, continuous=False, pause_chars=0, max_parts=80)
+    assert [p[0] for p in take] == ["a1", "a2", "a3"] and [p[0] for p in left] == ["b1"]
+    take, left = plan(parts, continuous=False, pause_chars=150, max_parts=80)
+    assert [p[0] for p in take] == ["a1", "a2"] and [p[0] for p in left] == ["a3", "b1"]
+    take, left = plan(parts, continuous=True, pause_chars=150, max_parts=80)
+    assert len(take) == 4 and left == []
+    take, left = plan(parts, continuous=True, pause_chars=0, max_parts=2)
+    assert len(take) == 2 and len(left) == 2  # the ceiling holds in every mode
+    assert plan([], continuous=False, pause_chars=0, max_parts=5) == ([], [])
+    # a first part longer than the limit is still read: a stretch is never empty
+    assert (
+        len(
+            plan([("z", "x" * 999, 1)], continuous=False, pause_chars=10, max_parts=5)[
+                0
+            ]
+        )
+        == 1
+    )
+
+
+@pytest.mark.asyncio
+async def test_listing_chapters_tells_the_model_to_ask_before_sending_more(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        docx_file = make_docx(
+            tmp_path / "a.docx", ["1. One", "", "text", "2. Two", "", "more"]
+        )
+        answer = await ctx.handler(
+            "document_list_sections", {"path": str(docx_file)}, {}
+        )
+        assert "ask the person whether to continue" in answer["data"]["pace"]
+        ctx.settings = {"DOCUMENT_READ_CONTINUOUS": "true"}
+        free = await ctx.handler("document_list_sections", {"path": str(docx_file)}, {})
+        assert "pace" not in free["data"]
     finally:
         ctx.stopping.set()
         await asyncio.wait_for(task, 5)

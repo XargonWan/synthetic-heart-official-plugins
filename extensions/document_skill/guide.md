@@ -11,6 +11,7 @@ the avatar.
 | `document_extract_text` | The text of a document, with page markers. |
 | `document_list_sections` | The document split into its chapters, each with a title and its text. |
 | `document_read_on_avatar` | Read the document aloud on the avatar, chapter after chapter. |
+| `document_reading_status` | Where the reading is: how far, whether it is paused, why it stopped. |
 | `document_stop_reading` | Stop that reading. |
 
 The synth names the file by its path; SyntH checks that the path is one it may read and gives the
@@ -44,11 +45,21 @@ the avatar is shown, as any spoken reply is.
 `document_read_on_avatar` and the avatar speaks it part after part, with lip-sync, for everyone
 watching the stage. This path plays the Vox clip on the avatar **only**, with no chat involved,
 so with nobody having the WebUI open the action says so, and from a chat the voice messages above
-are the better request (they reach the chat and the avatar). It starts at once and goes on by itself; say *"stop reading"* to stop it. A
+are the better request (they reach the chat and the avatar). It starts at once; say *"stop reading"* to stop it. A
 new reading replaces the one going on, and it ends by itself when nobody is watching the stage.
-A reading is at most 80 parts of about 1,500 characters: for a longer document ask for a range of
-chapters (`first_section`, `last_section`). It uses the synth's voice; `engine` picks another one.
+
+**It pauses and asks.** A reading never runs on unattended: it stops at the end of a chapter, or
+after about 6,000 characters if the chapter is longer, and the synth asks you whether to go on.
+Say yes and it continues from where it stopped (`skip_parts` in `document_read_on_avatar`, or
+`first_section` for the next chapter); `document_reading_status` tells where it is. A reading is
+at most 80 parts of about 1,500 characters; for a longer document ask for a range of chapters
+(`first_section`, `last_section`). It uses the synth's voice; `engine` picks another one.
 
 ## Settings
 
-None. Turn it off or uninstall it from Plugins.
+| Setting | Default | Safety | Purpose |
+|---------|---------|--------|---------|
+| `DOCUMENT_READ_CONTINUOUS` | off | unsafe | Read without pausing, as far as 300 parts in one go. Leave it off unless you are watching: it makes the synth keep speaking with nobody asking. |
+| `DOCUMENT_READ_PAUSE_CHARS` | 6000 | unsafe | Also pause after about this many characters inside a chapter (0: only at the end of a chapter). |
+
+Turn the extension off or uninstall it from Plugins.

@@ -22,10 +22,24 @@ module = "ext_main"
 function = "main"
 
 [provides]
-actions = ["document_extract_text", "document_list_sections", "document_read_on_avatar", "document_stop_reading"]
+actions = ["document_extract_text", "document_list_sections", "document_read_on_avatar", "document_reading_status", "document_stop_reading"]
 
 [permissions]
-capabilities = ["log", "actions.provide", "voice.synthesize", "voice.play"]
+capabilities = ["log", "config", "actions.provide", "voice.synthesize", "voice.play"]
 
 [python]
 requirements = ["pypdf>=6.10.2", "python-docx>=1.2.0"]
+
+[config.DOCUMENT_READ_CONTINUOUS]
+safety = "unsafe"
+type = "bool"
+label = "Read Without Pausing"
+description = "Off (the safe default): a reading on the avatar stops after each chapter, or after the amount of text below, and the synth asks you whether to go on. On: it reads as far as it can in one go (up to 300 parts), without asking."
+default = false
+
+[config.DOCUMENT_READ_PAUSE_CHARS]
+safety = "unsafe"
+type = "int"
+label = "Pause Reading After (characters)"
+description = "A reading also stops after about this many characters even in the middle of a chapter (0: only at the end of a chapter). Ignored when reading without pausing."
+default = 6000

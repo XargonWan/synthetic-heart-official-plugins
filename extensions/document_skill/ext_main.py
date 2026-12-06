@@ -19,10 +19,15 @@ from synth_sdk.runtime import Context
 #: What the Core takes in an answer's ``data`` is 64,000 bytes; stay well under it.
 MAX_ANSWER_CHARS = 55_000
 
+#: A stretch of reading ends after about this many characters unless the setting says otherwise.
+DEFAULT_PAUSE_CHARS = 6000
 #: A part of a document the voice takes in one go (the Core's limit is 2,000 characters).
 READ_PART_CHARS = 1500
 #: A reading longer than this is refused: ask for a range of chapters.
 READ_MAX_PARTS = 80
+#: With the continuous setting on, one call still reads at most this many parts; the answer says
+#: where to go on.
+READ_MAX_CONTINUOUS_PARTS = 300
 #: How long the action waits to learn that the first clip could be made.
 FIRST_CLIP_WAIT = 45.0
 
@@ -76,7 +81,9 @@ SPECS: dict[str, Any] = {
     "document_read_on_avatar": {
         "description": (
             "Read a document (PDF or DOCX) aloud on the avatar, chapter after chapter, with "
-            "the synth's voice (Vox). The sound goes to the avatar on the WebUI only, nothing is "
+            "the synth's voice (Vox). It reads one stretch (a chapter, or a set amount of text) and "
+            "then stops, and the answer says how to go on: ask the person before continuing. "
+            "The sound goes to the avatar on the WebUI only, nothing is "
             "sent to a chat, and it fails when nobody has the WebUI open. It starts at once and "
             "goes on by itself; use document_stop_reading to stop. To give someone the reading "
             "in a chat (Telegram, Matrix, Discord), use document_list_sections and send_message "
@@ -87,6 +94,14 @@ SPECS: dict[str, Any] = {
             "split": SPLIT_FIELD,
             "first_section": {"type": "integer", "optional": True},
             "last_section": {"type": "integer", "optional": True},
+            "skip_parts": {
+                "type": "integer",
+                "optional": True,
+                "description": (
+                    "Go on from here: the number a previous answer gave as continue_with, "
+                    "with the same first_section and last_section."
+                ),
+            },
             "engine": {
                 "type": "string",
                 "optional": True,
@@ -96,12 +111,21 @@ SPECS: dict[str, Any] = {
         "security_level": "low",
         "external_effects": ["filesystem"],
     },
+    "document_reading_status": {
+        "description": "Whether a reading on the avatar is going on, and how far it is.",
+        "fields": {},
+        "security_level": "low",
+    },
     "document_stop_reading": {
         "description": "Stop the reading of a document that is going on, on the avatar.",
         "fields": {},
         "security_level": "low",
     },
 }
+
+
+def as_bool(value: Any) -> bool:
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def error(reason: str) -> dict[str, Any]:
@@ -168,9 +192,10 @@ def read_sections(path: Path, payload: dict[str, Any]) -> dict[str, Any]:
 
 def reading_parts(
     path: Path, payload: dict[str, Any]
-) -> tuple[list[tuple[str, str]], str, int, str]:
+) -> tuple[list[tuple[str, str, int]], str, int, str]:
     """``(parts, how, total sections, error)`` for a reading: the chosen chapters, each cut into
-    parts the voice takes in one go. No page markers: they are not to be spoken."""
+    parts the voice takes in one go (``(title, text, chapter number)``). No page markers: they are
+    not to be spoken."""
     sections, how, failure = documents.sections_of(
         path,
         split=split_mode(payload),
@@ -180,12 +205,27 @@ def reading_parts(
     )
     if failure:
         return [], "", 0, failure
+    if not sections:
+        return [], how, 0, "nothing to read"
     first = documents.clamp(payload.get("first_section"), 1, low=1, high=len(sections))
     last = documents.clamp(
         payload.get("last_section"), len(sections), low=first, high=len(sections)
     )
-    chosen = documents.split_long(sections[first - 1 : last], READ_PART_CHARS)
-    return [(str(s["title"]), str(s["text"])) for s in chosen], how, len(sections), ""
+    chosen = sections[first - 1 : last]
+    for number, section in enumerate(chosen, start=first):
+        section["chapter"] = number
+    parts = documents.split_long(chosen, READ_PART_CHARS)
+    return (
+        [(str(p["title"]), str(p["text"]), int(p["chapter"])) for p in parts],
+        how,
+        len(sections),
+        "",
+    )
+
+
+async def wait_for_clip(seconds: float) -> None:
+    """Let the clip on stage play out before the next one."""
+    await asyncio.sleep(seconds)
 
 
 class Skill:
@@ -197,37 +237,85 @@ class Skill:
             lambda text, engine: ctx.voice.synthesize(text, engine),
             lambda clip, text, engine: ctx.voice.play(clip, text, engine),
             ctx.log,
+            sleep=lambda seconds: wait_for_clip(seconds),
+        )
+
+    async def pacing(self) -> tuple[bool, int]:
+        """``(continuous, pause_chars)``: whether a reading may go on without the person asking
+        for more, and after how many characters it stops if a chapter has not ended it."""
+        try:
+            settings = await self.ctx.config.all()
+        except Exception:  # noqa: BLE001 - the safe defaults
+            settings = {}
+        return (
+            as_bool(settings.get("DOCUMENT_READ_CONTINUOUS")),
+            documents.clamp(
+                settings.get("DOCUMENT_READ_PAUSE_CHARS"),
+                DEFAULT_PAUSE_CHARS,
+                low=0,
+                high=1_000_000,
+            ),
         )
 
     async def read_on_avatar(
         self, path: Path, payload: dict[str, Any]
     ) -> dict[str, Any]:
+        if self.reader.running:
+            return error(
+                "a reading is still going on: wait until it ends (document_reading_status) "
+                "or stop it with document_stop_reading"
+            )
         # The file is the Core's copy and goes when this call returns: it is read now.
         parts, how, total, failure = await asyncio.to_thread(
             reading_parts, path, payload
         )
         if failure:
             return error(failure)
-        if not parts:
-            return error("nothing to read")
-        if len(parts) > READ_MAX_PARTS:
-            return error(
-                f"that is {len(parts)} parts: choose a range of chapters "
-                f"(first_section, last_section) of the {total} found"
-            )
+        skip = documents.clamp(payload.get("skip_parts"), 0, low=0, high=len(parts))
+        continuous, pause_chars = await self.pacing()
+        stretch, left = documents.plan_stretch(
+            parts[skip:],
+            continuous=continuous,
+            pause_chars=pause_chars,
+            max_parts=READ_MAX_CONTINUOUS_PARTS if continuous else READ_MAX_PARTS,
+        )
+        if not stretch:
+            return error("nothing left to read: the document is finished")
         problem = await self.reader.start(
-            parts, str(payload.get("engine") or ""), first_wait=FIRST_CLIP_WAIT
+            [(title, text) for title, text, _ in stretch],
+            str(payload.get("engine") or ""),
+            first_wait=FIRST_CLIP_WAIT,
         )
         if problem:
             return error(problem)
+        data: dict[str, Any] = {
+            "parts": len(stretch),
+            "sections_found": total,
+            "split": how,
+            "titles": [title for title, _, _ in stretch][:20],
+            "finished": not left,
+        }
+        message = f"reading {len(stretch)} parts on the avatar"
+        if left:
+            next_skip = skip + len(stretch)
+            data["continue_with"] = {"skip_parts": next_skip}
+            data["next_title"] = left[0][0]
+            message += (
+                f". It stops after them, by design. The document goes on with "
+                f"'{left[0][0]}': ask the person whether to continue, and once the reading has "
+                "ended (document_reading_status) call this action again with the same path, "
+                f"first_section and last_section and skip_parts={next_skip}"
+            )
+        return {"status": "ok", "message": message, "data": data}
+
+    async def reading_status(self) -> dict[str, Any]:
         return {
             "status": "ok",
-            "message": f"reading {len(parts)} parts on the avatar",
+            "message": "reading" if self.reader.running else "not reading",
             "data": {
-                "parts": len(parts),
-                "sections_found": total,
-                "split": how,
-                "titles": [title for title, _ in parts][:20],
+                "reading": self.reader.running,
+                "parts_played": self.reader.played,
+                "parts_in_this_reading": self.reader.total,
             },
         }
 
@@ -243,6 +331,8 @@ class Skill:
     ) -> dict[str, Any]:
         if name == "document_stop_reading":
             return await self.stop_reading()
+        if name == "document_reading_status":
+            return await self.reading_status()
         raw = str(payload.get("path") or "").strip()
         if not raw:
             return error("Missing path")
@@ -258,7 +348,16 @@ class Skill:
         if name not in work:
             return {"status": "skipped", "message": f"unhandled action {name}"}
         # Reading a large PDF takes a while: not on the event loop.
-        return await asyncio.to_thread(work[name], path, payload)
+        answer = await asyncio.to_thread(work[name], path, payload)
+        if name == "document_list_sections" and answer.get("status") == "ok":
+            continuous, pause_chars = await self.pacing()
+            if not continuous:
+                limit = f" (or about {pause_chars} characters)" if pause_chars else ""
+                answer["data"]["pace"] = (
+                    f"If you read these sections aloud, send one chapter{limit} at a time and "
+                    "ask the person whether to continue before sending more."
+                )
+        return answer
 
 
 async def main(ctx: Context) -> None:

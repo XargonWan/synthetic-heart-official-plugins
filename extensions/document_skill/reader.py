@@ -54,6 +54,7 @@ class AvatarReader:
         )
         self._task: asyncio.Task[None] | None = None
         self.played = 0
+        self.total = 0
 
     @property
     def running(self) -> bool:
@@ -67,6 +68,7 @@ class AvatarReader:
         await self.stop()
         first: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.played = 0
+        self.total = len(parts)
         self._task = asyncio.create_task(self._run(parts, engine, first))
         try:
             return await asyncio.wait_for(asyncio.shield(first), timeout=first_wait)

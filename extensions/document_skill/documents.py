@@ -329,3 +329,31 @@ def _within(sections: list[dict[str, Any]], max_chars: int) -> list[dict[str, An
         left -= len(section["text"])
         kept.append(section)
     return kept
+
+
+def plan_stretch(
+    parts: list[tuple[str, str, int]],
+    *,
+    continuous: bool,
+    pause_chars: int,
+    max_parts: int,
+) -> tuple[list[tuple[str, str, int]], list[tuple[str, str, int]]]:
+    """``(to read now, what is left)`` of ``parts`` (``(title, text, chapter number)``).
+
+    Unless ``continuous``, the stretch ends at the end of the chapter it starts in, or once it
+    holds ``pause_chars`` characters (0: no such limit), whichever comes first, so a reading never
+    goes on without the person asking for more. ``max_parts`` is a ceiling in every case."""
+    if not parts:
+        return [], []
+    take: list[tuple[str, str, int]] = []
+    chars = 0
+    chapter = parts[0][2]
+    for part in parts:
+        if len(take) >= max_parts:
+            break
+        if take and not continuous:
+            if part[2] != chapter or (pause_chars and chars >= pause_chars):
+                break
+        take.append(part)
+        chars += len(part[1])
+    return take, parts[len(take) :]
