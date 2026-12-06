@@ -11,6 +11,7 @@ version = "0.1.0"
 date = "2026-12-06"
 notes = [
     "First release: read a PDF or DOCX and split it into its chapters, so the synth can act on each part.",
+    "Chapters follow the PDF's own bookmarks when it has them, a long chapter can be cut into parts, and a document can be read aloud on the avatar.",
 ]
 
 [compat]
@@ -21,10 +22,10 @@ module = "ext_main"
 function = "main"
 
 [provides]
-actions = ["document_extract_text", "document_list_sections"]
+actions = ["document_extract_text", "document_list_sections", "document_read_on_avatar", "document_stop_reading"]
 
 [permissions]
-capabilities = ["log", "actions.provide"]
+capabilities = ["log", "actions.provide", "voice.synthesize", "voice.play"]
 
 [python]
 requirements = ["pypdf>=6.10.2", "python-docx>=1.2.0"]

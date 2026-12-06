@@ -1,8 +1,8 @@
 # Document Skill
 
-Lets the synth read the content of a **PDF or DOCX** and split it into its chapters, so it can act
-on each part separately: summarise a chapter, quote it, or send one spoken message per chapter
-(with the document's text in `send_message` and `send_as_voice` on).
+Lets the synth read the content of a **PDF or DOCX**, split it into its chapters so it can act on
+each part separately (summarise, quote, send one spoken message per chapter), and read it aloud on
+the avatar.
 
 ## Actions
 
@@ -10,24 +10,40 @@ on each part separately: summarise a chapter, quote it, or send one spoken messa
 |--------|---------|
 | `document_extract_text` | The text of a document, with page markers. |
 | `document_list_sections` | The document split into its chapters, each with a title and its text. |
+| `document_read_on_avatar` | Read the document aloud on the avatar, chapter after chapter. |
+| `document_stop_reading` | Stop that reading. |
 
 The synth names the file by its path; SyntH checks that the path is one it may read and gives the
 extension a copy, which is removed when the action ends. The extension never sees any other file.
 
-Chapters are found by the **shape** of the text (numbered headings, short standalone lines), not by
-words, so documents in any language work. A scanned PDF with no text layer has nothing to read.
+## How chapters are found
+
+Never by words, so documents in any language work.
+
+* **The PDF's own bookmarks**, when it has them (`split` = `auto`, the default, or `outline`): each
+  bookmark owns the pages up to the next one, and the pages before the first are an introduction.
+* **The shape of the text** otherwise (or with `split` = `shape`, and for DOCX): numbered headings
+  and short standalone lines.
+
+`document_list_sections` also takes `max_sections` and `max_section_chars`: a chapter longer than
+that is cut, at a paragraph or sentence, into parts titled `Title (part 2/3)`.
+
+A scanned PDF with no text layer has nothing to read.
 
 ## Reading a document aloud
 
-This replaces the old PDF Voice plugin. Send the synth the file and ask, for example: *"Read this
-PDF to me, one voice message per chapter."* The synth calls `document_list_sections`, then sends
-each chapter with `send_message` and `send_as_voice` on: SyntH makes the speech with the voice
-engine you chose and delivers it as a voice message in the chat (Telegram, Matrix and Discord show
-the player). It works in any chat, and the voice and language are the synth's own.
+**In a chat, as voice messages** (this replaces the old PDF Voice plugin). Send the synth the file
+and ask, for example: *"Read this PDF to me, one voice message per chapter."* The synth calls
+`document_list_sections` (with `max_section_chars` for long chapters), then sends each chapter with
+`send_message` and `send_as_voice` on: SyntH makes the speech with the voice engine you chose and
+delivers it as a voice message (Telegram, Matrix and Discord show the player), to any chat.
 
-Tips: a very long chapter is better read in parts (`document_extract_text` takes `page_start` and
-`page_end`), and `max_sections` limits how many chapters come back. Not carried over from PDF
-Voice: splitting on the PDF's own bookmarks and playing the clips on the avatar.
+**On the avatar.** Ask: *"Read this document on the avatar."* The synth calls
+`document_read_on_avatar` and the avatar speaks it part after part, with lip-sync, for everyone
+watching the stage. It starts at once and goes on by itself; say *"stop reading"* to stop it. A
+new reading replaces the one going on, and it ends by itself when nobody is watching the stage.
+A reading is at most 80 parts of about 1,500 characters: for a longer document ask for a range of
+chapters (`first_section`, `last_section`). It uses the synth's voice; `engine` picks another one.
 
 ## Settings
 

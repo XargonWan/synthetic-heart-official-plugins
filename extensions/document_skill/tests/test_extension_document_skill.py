@@ -7,6 +7,7 @@ import asyncio
 import importlib
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from core.extensions.manifest import load_manifest
 
 SRC = Path(__file__).resolve().parent.parent
 MANIFEST = load_manifest(SRC / "synth-extension.toml")
-_NAMES = ("documents", "ext_main")
+_NAMES = ("documents", "reader", "ext_main")
 
 
 def _load() -> dict[str, Any]:
@@ -32,6 +33,7 @@ def _load() -> dict[str, Any]:
 
 _MODS = _load()
 documents = _MODS["documents"]
+reader = _MODS["reader"]
 ext = _MODS["ext_main"]
 
 
@@ -84,13 +86,18 @@ def make_docx(path: Path, paragraphs: list[str]) -> Path:
 
 def test_the_manifest_asks_for_the_least() -> None:
     assert MANIFEST.id == "official/document_skill"
-    assert set(MANIFEST.permissions.capabilities) == {"log", "actions.provide"}
+    assert set(MANIFEST.permissions.capabilities) == {
+        "log",
+        "actions.provide",
+        "voice.synthesize",  # to read a document aloud on the avatar
+        "voice.play",
+    }
     assert not MANIFEST.permissions.network  # it reads a file it is given, nothing else
     assert (SRC / "guide.md").is_file() and (SRC / "icon.svg").is_file()
 
 
 def test_it_never_imports_syntH() -> None:
-    for name in ("documents.py", "ext_main.py"):
+    for name in ("documents.py", "reader.py", "ext_main.py"):
         text = (SRC / name).read_text(encoding="utf-8")
         assert not re.search(
             r"^\s*(from|import)\s+(core|plugins|interface|engines)\b", text, re.M
@@ -102,6 +109,8 @@ def test_the_actions_are_the_manifests_and_take_a_file() -> None:
     assert set(ext.SPECS) == set(names)
     clean = clean_specs(ext.SPECS, names)
     for name in names:
+        if name == "document_stop_reading":
+            continue  # takes nothing
         assert clean[name]["fields"]["path"]["type"] == "file"
         assert (
             "filesystem" in clean[name]["external_effects"]
@@ -216,6 +225,12 @@ class FakeCtx:
         self.handler: Any = None
         self.provided: dict[str, Any] = {}
         self.stopping = asyncio.Event()
+        self.spoken: list[str] = []
+        self.played: list[str] = []
+        self.warnings: list[str] = []
+        self.voice_missing = False
+        self.watched = True
+        self.clip_dir = Path(tempfile.mkdtemp())
         ctx = self
 
         class Actions:
@@ -232,7 +247,23 @@ class FakeCtx:
             def info(self, message: str) -> None:
                 pass
 
-        self.actions, self.log = Actions(), Log()
+            def warning(self, message: str) -> None:
+                ctx.warnings.append(message)
+
+        class Voice:
+            async def synthesize(self, text: str, engine: str = "") -> Path | None:
+                ctx.spoken.append(text)
+                if ctx.voice_missing:
+                    return None
+                clip = ctx.clip_dir / f"clip{len(ctx.spoken)}.bin"
+                clip.write_bytes(b"x")
+                return clip
+
+            async def play(self, path: Path, text: str = "", engine: str = "") -> bool:
+                ctx.played.append(text)
+                return ctx.watched
+
+        self.actions, self.log, self.voice = Actions(), Log(), Voice()
 
 
 async def started() -> tuple[FakeCtx, asyncio.Task[None]]:
@@ -366,3 +397,325 @@ def test_it_reads_both_formats_in_its_sandbox_with_the_libraries_it_carries(
     assert run.returncode == 0, run.stderr[-400:]
     assert run.stdout.split("\n")[0] == "True [Page 1]"
     assert "bundled pdf text" in run.stdout and "bundled docx text" in run.stdout
+
+
+# -- the PDF's own bookmarks ------------------------------------------------------------------
+
+
+def make_outlined_pdf(
+    path: Path, pages: list[str], outline: list[tuple[str, int]]
+) -> Path:
+    """A PDF with a bookmark tree: ``outline`` is ``(title, 0-based page)``."""
+    from pypdf import PdfReader, PdfWriter
+
+    plain = make_pdf(path.with_name("plain-" + path.name), pages)
+    writer = PdfWriter(clone_from=PdfReader(str(plain)))
+    for title, page in outline:
+        writer.add_outline_item(title, page)
+    with path.open("wb") as handle:
+        writer.write(handle)
+    return path
+
+
+def test_the_bookmarks_of_a_pdf_are_its_chapters(tmp_path: Path) -> None:
+    pdf = make_outlined_pdf(
+        tmp_path / "b.pdf",
+        ["cover", "alpha one", "alpha two", "beta one"],
+        [("Alpha", 1), ("Beta", 3)],
+    )
+    sections, how, failure = documents.sections_of(
+        pdf, split="auto", max_sections=50, max_chars=100_000, markers=True
+    )
+    assert failure == "" and how == "outline"
+    assert [s["title"] for s in sections] == ["(introduction)", "Alpha", "Beta"]
+    assert sections[1]["text"] == "alpha one\n\nalpha two"
+    assert (sections[1]["first_page"], sections[1]["last_page"]) == (2, 3)
+
+
+def test_a_pdf_without_bookmarks_is_split_by_the_shape_of_its_text(
+    tmp_path: Path,
+) -> None:
+    pdf = make_pdf(tmp_path / "n.pdf", ["1. One", "2. Two"])
+    sections, how, _ = documents.sections_of(
+        pdf, split="auto", max_sections=50, max_chars=100_000, markers=True
+    )
+    assert how == "shape" and sections
+
+
+def test_shape_can_be_asked_for_on_a_pdf_that_has_bookmarks(tmp_path: Path) -> None:
+    pdf = make_outlined_pdf(tmp_path / "b.pdf", ["a", "b"], [("Alpha", 1)])
+    _, how, _ = documents.sections_of(
+        pdf, split="shape", max_sections=50, max_chars=100_000, markers=True
+    )
+    assert how == "shape"
+
+
+def test_bookmarks_past_the_limit_are_folded_into_the_last_section() -> None:
+    pages = ["a", "b", "c", "d"]
+    outline = [{"title": str(n), "page": n} for n in range(4)]
+    sections = documents.outline_sections(pages, outline, max_sections=2)
+    assert [s["title"] for s in sections] == ["0", "1"]
+    assert sections[1]["text"] == "b\n\nc\n\nd" and sections[1]["last_page"] == 4
+
+
+def test_bookmarks_pointing_outside_the_document_are_ignored() -> None:
+    assert (
+        documents.outline_sections(["a"], [{"title": "x", "page": 9}], max_sections=5)
+        == []
+    )
+
+
+# -- parts a voice can take ---------------------------------------------------------------------
+
+
+def test_a_long_text_is_cut_at_a_paragraph_then_a_sentence_then_a_space() -> None:
+    text = "one two. " * 10 + "\n\n" + "three four. " * 10
+    pieces = documents.chunk_text(text, 100)
+    assert (
+        all(0 < len(p) <= 100 for p in pieces) and " ".join(pieces).count("three") == 10
+    )
+    assert pieces[0].endswith(".")
+    assert documents.chunk_text("x" * 250, 100) == ["x" * 100, "x" * 100, "x" * 50]
+    assert documents.chunk_text("   ", 100) == []
+
+
+def test_a_long_chapter_becomes_numbered_parts_and_a_short_one_stays() -> None:
+    sections = [
+        {"title": "Short", "text": "tiny"},
+        {"title": "Long", "text": "word " * 100},
+    ]
+    parts = documents.split_long(sections, 200)
+    assert parts[0] == sections[0]
+    assert [p["title"] for p in parts[1:]] == [f"Long (part {n}/3)" for n in (1, 2, 3)]
+    assert all(len(p["text"]) <= 200 for p in parts)
+
+
+# -- reading on the avatar ----------------------------------------------------------------------
+
+
+class Stage:
+    """A voice and a stage that count what they are asked, with no waiting."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.tmp, self.made, self.shown = tmp, [], []
+        self.watched, self.make_clips, self.fail = True, True, False
+        self.slept: list[float] = []
+
+    async def synthesize(self, text: str, engine: str) -> Path | None:
+        if self.fail:
+            raise RuntimeError("engine crashed")
+        if not self.make_clips:
+            return None
+        clip = self.tmp / f"c{len(self.made)}.bin"
+        clip.write_bytes(b"x")
+        self.made.append((text, engine))
+        return clip
+
+    async def play(self, clip: Path, text: str, engine: str) -> bool:
+        self.shown.append(text)
+        return self.watched
+
+    async def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        await asyncio.sleep(0)
+
+
+class Quiet:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def info(self, message: str) -> None:
+        self.lines.append(message)
+
+    warning = info
+
+
+async def finished(r: Any) -> None:
+    for _ in range(200):
+        if not r.running:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("the reading did not end")
+
+
+@pytest.mark.asyncio
+async def test_every_part_is_spoken_in_order_and_the_clip_removed(
+    tmp_path: Path,
+) -> None:
+    stage, log = Stage(tmp_path), Quiet()
+    r = reader.AvatarReader(stage.synthesize, stage.play, log, sleep=stage.sleep)
+    assert (
+        await r.start(
+            [("A", "one"), ("B", "two"), ("C", "three")], "kitten", first_wait=5
+        )
+        == ""
+    )
+    await finished(r)
+    assert stage.shown == ["one", "two", "three"] and r.played == 3
+    assert [m[1] for m in stage.made] == ["kitten"] * 3
+    assert list(tmp_path.glob("*.bin")) == []
+    assert len(stage.slept) == 3 and all(
+        s >= reader.MIN_CLIP_SECONDS for s in stage.slept
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_missing_voice_is_reported_to_the_caller(tmp_path: Path) -> None:
+    stage = Stage(tmp_path)
+    stage.make_clips = False
+    r = reader.AvatarReader(stage.synthesize, stage.play, Quiet(), sleep=stage.sleep)
+    assert "no voice engine" in await r.start([("A", "x")], "", first_wait=5)
+    await finished(r)
+    assert stage.shown == []
+
+
+@pytest.mark.asyncio
+async def test_a_crashing_voice_stops_the_reading_and_does_not_raise(
+    tmp_path: Path,
+) -> None:
+    stage, log = Stage(tmp_path), Quiet()
+    stage.fail = True
+    r = reader.AvatarReader(stage.synthesize, stage.play, log, sleep=stage.sleep)
+    assert await r.start([("A", "x")], "", first_wait=5) != ""
+    await finished(r)
+    assert any("engine crashed" in line for line in log.lines)
+
+
+@pytest.mark.asyncio
+async def test_nobody_on_the_stage_ends_the_reading(tmp_path: Path) -> None:
+    stage = Stage(tmp_path)
+    stage.watched = False
+    r = reader.AvatarReader(stage.synthesize, stage.play, Quiet(), sleep=stage.sleep)
+    await r.start([("A", "one"), ("B", "two")], "", first_wait=5)
+    await finished(r)
+    assert stage.shown == ["one"] and r.played == 0
+
+
+@pytest.mark.asyncio
+async def test_stop_ends_a_reading_and_a_new_one_replaces_it(tmp_path: Path) -> None:
+    stage = Stage(tmp_path)
+    gate = asyncio.Event()
+
+    async def slow(seconds: float) -> None:
+        await gate.wait()
+
+    r = reader.AvatarReader(stage.synthesize, stage.play, Quiet(), sleep=slow)
+    await r.start([("A", "one"), ("B", "two")], "", first_wait=5)
+    for _ in range(100):
+        if stage.shown:
+            break
+        await asyncio.sleep(0.01)
+    assert r.running and await r.stop() and not r.running
+    assert stage.shown == ["one"]  # the second part never went on stage
+    assert await r.stop() is False
+    gate.set()
+    await r.start([("C", "three")], "", first_wait=5)
+    await finished(r)
+    assert stage.shown[-1] == "three"
+
+
+def test_the_length_of_a_clip_comes_from_its_wav_header_or_its_text(
+    tmp_path: Path,
+) -> None:
+    import wave
+
+    clip = tmp_path / "a.wav"
+    with wave.open(str(clip), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(8000)
+        out.writeframes(b"\0\0" * 8000 * 3)
+    assert reader.clip_seconds(clip, "ignored") == pytest.approx(3.0)
+    other = tmp_path / "a.bin"
+    other.write_bytes(b"not a wav")
+    assert reader.clip_seconds(other, "x" * 140) == pytest.approx(10.0)
+    assert reader.clip_seconds(other, "") == reader.MIN_CLIP_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_the_avatar_action_reads_a_document_and_the_stop_action_stops_it(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        pdf = make_outlined_pdf(
+            tmp_path / "b.pdf",
+            ["a text", "b text", "c text"],
+            [("A", 0), ("B", 1), ("C", 2)],
+        )
+        answer = await ctx.handler(
+            "document_read_on_avatar",
+            {"path": str(pdf), "first_section": 2, "engine": "e"},
+            {},
+        )
+        assert answer["status"] == "ok"
+        assert answer["data"]["parts"] == 2 and answer["data"]["split"] == "outline"
+        assert answer["data"]["titles"] == ["B", "C"]
+        for _ in range(300):
+            if len(ctx.played) == 2:
+                break
+            await asyncio.sleep(0.01)
+        assert ctx.spoken[:2] == ["b text", "c text"]  # no [Page N] marker is spoken
+        assert (await ctx.handler("document_stop_reading", {}, {}))["status"] == "ok"
+        assert (
+            "nothing" in (await ctx.handler("document_stop_reading", {}, {}))["message"]
+        )
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+@pytest.mark.asyncio
+async def test_the_avatar_action_refuses_what_it_cannot_read_or_say(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        docx_file = make_docx(tmp_path / "a.docx", ["1. One", "", "text"])
+        ctx.voice_missing = True
+        no_voice = await ctx.handler(
+            "document_read_on_avatar", {"path": str(docx_file)}, {}
+        )
+        assert no_voice["status"] == "error" and "voice" in no_voice["message"]
+        many = make_docx(
+            tmp_path / "many.docx",
+            [line for n in range(1, 101) for line in (f"{n}. Chapter {n}", "", "text")],
+        )
+        ctx.voice_missing = False
+        long = await ctx.handler("document_read_on_avatar", {"path": str(many)}, {})
+        assert long["status"] == "error" and "choose a range" in long["message"]
+        ranged = await ctx.handler(
+            "document_read_on_avatar",
+            {"path": str(many), "first_section": 1, "last_section": 2},
+            {},
+        )
+        assert ranged["status"] == "ok" and ranged["data"]["parts"] == 2
+        txt = tmp_path / "a.txt"
+        txt.write_text("hello")
+        bad = await ctx.handler("document_read_on_avatar", {"path": str(txt)}, {})
+        assert bad["status"] == "error" and "unsupported" in bad["message"]
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)
+
+
+@pytest.mark.asyncio
+async def test_list_sections_can_cut_long_chapters_and_choose_how_to_split(
+    tmp_path: Path,
+) -> None:
+    ctx, task = await started()
+    try:
+        pdf = make_outlined_pdf(
+            tmp_path / "b.pdf", ["word " * 200, "two"], [("A", 0), ("B", 1)]
+        )
+        answer = await ctx.handler(
+            "document_list_sections",
+            {"path": str(pdf), "max_section_chars": 300, "split": "outline"},
+            {},
+        )
+        assert answer["data"]["split"] == "outline"
+        titles = [s["title"] for s in answer["data"]["sections"]]
+        assert titles[0].startswith("A (part 1/") and titles[-1] == "B"
+    finally:
+        ctx.stopping.set()
+        await asyncio.wait_for(task, 5)

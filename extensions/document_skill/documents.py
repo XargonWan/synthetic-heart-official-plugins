@@ -36,7 +36,12 @@ def _cut(content: str, max_chars: int) -> str:
 
 
 def extract_pdf(
-    path: Path, *, max_chars: int, page_start: int, page_end: int
+    path: Path,
+    *,
+    max_chars: int,
+    page_start: int,
+    page_end: int,
+    markers: bool = True,
 ) -> tuple[str, str]:
     """``(text, error)`` of a PDF, with ``[Page N]`` markers. ``page_end`` 0 is the last page."""
     try:
@@ -53,7 +58,7 @@ def extract_pdf(
             for number in range(start, end + 1):
                 text = str(reader.pages[number - 1].extract_text() or "").strip()
                 if text:
-                    chunks.append(f"[Page {number}]\n{text}")
+                    chunks.append(f"[Page {number}]\n{text}" if markers else text)
     except Exception as exc:  # noqa: BLE001
         return "", f"pdf text extraction failed: {exc}"
     content = "\n\n".join(chunks)
@@ -81,7 +86,12 @@ def extract_docx(path: Path, *, max_chars: int) -> tuple[str, str]:
 
 
 def extract(
-    path: Path, *, max_chars: int, page_start: int = 1, page_end: int = 0
+    path: Path,
+    *,
+    max_chars: int,
+    page_start: int = 1,
+    page_end: int = 0,
+    markers: bool = True,
 ) -> tuple[str, str]:
     """``(text, error)`` of the document at ``path``, by its signature (PDF) or suffix (DOCX)."""
     try:
@@ -91,7 +101,11 @@ def extract(
         return "", f"cannot read file: {exc}"
     if head.startswith(b"%PDF-"):
         return extract_pdf(
-            path, max_chars=max_chars, page_start=page_start, page_end=page_end
+            path,
+            max_chars=max_chars,
+            page_start=page_start,
+            page_end=page_end,
+            markers=markers,
         )
     if path.suffix.lower() in (".docx", ".docm"):
         return extract_docx(path, max_chars=max_chars)
@@ -148,3 +162,170 @@ def detect_sections(text: str, *, max_sections: int) -> list[dict[str, str]]:
         ).strip()
         sections = sections[:max_sections]
     return sections
+
+
+# -- the PDF's own outline, and parts of a size a voice can take -----------------------------
+
+
+def pdf_pages(path: Path) -> tuple[list[str], list[dict[str, Any]], str]:
+    """``(page texts, outline, error)`` of a PDF. The outline is ``[{"title", "page"}]`` from the
+    bookmark tree, pages 0-based, as the file says it (never read from the text)."""
+    try:
+        from pypdf import PdfReader
+    except Exception as exc:  # noqa: BLE001
+        return [], [], f"pypdf unavailable: {exc}"
+    try:
+        with path.open("rb") as handle:
+            reader = PdfReader(handle)
+            pages: list[str] = []
+            for page in reader.pages:
+                try:
+                    pages.append(str(page.extract_text() or "").strip())
+                except Exception:  # noqa: BLE001 - one bad page is an empty page
+                    pages.append("")
+            outline = _read_outline(reader)
+    except Exception as exc:  # noqa: BLE001
+        return [], [], f"pdf text extraction failed: {exc}"
+    if not any(pages):
+        return [], [], "pdf contains no extractable text"
+    return pages, outline, ""
+
+
+def _read_outline(reader: Any) -> list[dict[str, Any]]:
+    try:
+        raw = list(reader.outline or [])
+    except Exception:  # noqa: BLE001
+        return []
+    outline: list[dict[str, Any]] = []
+    for entry in raw:
+        if isinstance(entry, list):  # a nested level: the top level is the chapters
+            continue
+        title = str(getattr(entry, "title", "") or "").strip()
+        try:
+            number = int(reader.get_destination_page_number(entry))
+        except Exception:  # noqa: BLE001
+            continue
+        if number >= 0:
+            outline.append({"title": title, "page": number})
+    return outline
+
+
+def outline_sections(
+    pages: list[str], outline: list[dict[str, Any]], *, max_sections: int
+) -> list[dict[str, Any]]:
+    """Sections from the outline: each entry owns the pages up to the next one, and the pages
+    before the first entry are an introduction. Empty when no entry points into the document.
+    What would be past ``max_sections`` is folded into the last one."""
+    starts: list[tuple[int, str]] = []
+    for entry in sorted(
+        (e for e in outline if 0 <= int(e["page"]) < len(pages)),
+        key=lambda e: int(e["page"]),
+    ):
+        if starts and starts[-1][0] == int(entry["page"]):
+            continue
+        starts.append(
+            (int(entry["page"]), str(entry["title"]) or f"({len(starts) + 1})")
+        )
+    if not starts:
+        return []
+    if starts[0][0] > 0:
+        starts.insert(0, (0, "(introduction)"))
+    sections: list[dict[str, Any]] = []
+    for index, (first, title) in enumerate(starts):
+        end = starts[index + 1][0] if index + 1 < len(starts) else len(pages)
+        text = "\n\n".join(p for p in pages[first:end] if p)
+        if text:
+            sections.append(
+                {
+                    "title": title,
+                    "text": text,
+                    "first_page": first + 1,
+                    "last_page": end,
+                }
+            )
+    if len(sections) > max_sections:
+        last = sections[max_sections - 1]
+        rest = sections[max_sections:]
+        last["text"] = "\n\n".join([last["text"]] + [s["text"] for s in rest])
+        last["last_page"] = rest[-1]["last_page"]
+        sections = sections[:max_sections]
+    return sections
+
+
+def chunk_text(text: str, limit: int) -> list[str]:
+    """Cut ``text`` into pieces of at most ``limit`` characters, at a paragraph, a sentence or a
+    space where it can, at the limit where it cannot. Never an empty piece."""
+    text = text.strip()
+    if not text:
+        return []
+    pieces: list[str] = []
+    while len(text) > limit:
+        window = text[:limit]
+        cut = limit
+        for separator in ("\n\n", "\n", ". ", "! ", "? ", " "):
+            found = window.rfind(separator)
+            if found > 0:
+                cut = found + len(separator)
+                break
+        piece = text[:cut].strip()
+        if piece:
+            pieces.append(piece)
+        text = text[cut:].strip()
+    if text:
+        pieces.append(text)
+    return pieces
+
+
+def split_long(sections: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """Every section longer than ``limit`` becomes parts ``Title (part 2/3)``, each within it."""
+    result: list[dict[str, Any]] = []
+    for section in sections:
+        pieces = chunk_text(str(section["text"]), limit)
+        if len(pieces) <= 1:
+            result.append(section)
+            continue
+        for number, piece in enumerate(pieces, start=1):
+            part = dict(section)
+            part["title"] = f"{section['title']} (part {number}/{len(pieces)})"
+            part["text"] = piece
+            result.append(part)
+    return result
+
+
+def sections_of(
+    path: Path, *, split: str, max_sections: int, max_chars: int, markers: bool
+) -> tuple[list[dict[str, Any]], str, str]:
+    """``(sections, how, error)``: ``how`` is ``outline`` (the PDF's bookmarks) or ``shape`` (the
+    text's own headings). ``split`` is ``auto`` (the bookmarks when there are any), ``outline``
+    or ``shape``; a PDF without usable bookmarks falls back to ``shape``."""
+    try:
+        with path.open("rb") as handle:
+            is_pdf = handle.read(5).startswith(b"%PDF-")
+    except OSError as exc:
+        return [], "", f"cannot read file: {exc}"
+    if is_pdf and split in ("auto", "outline"):
+        pages, outline, failure = pdf_pages(path)
+        if failure:
+            return [], "", failure
+        sections = outline_sections(pages, outline, max_sections=max_sections)
+        if sections:
+            return _within(sections, max_chars), "outline", ""
+    content, failure = extract(path, max_chars=max_chars, markers=markers)
+    if failure:
+        return [], "", failure
+    return detect_sections(content, max_sections=max_sections), "shape", ""
+
+
+def _within(sections: list[dict[str, Any]], max_chars: int) -> list[dict[str, Any]]:
+    """The sections, cut after ``max_chars`` of text in all (the last one says it was cut)."""
+    left = max_chars
+    kept: list[dict[str, Any]] = []
+    for section in sections:
+        if left <= 0:
+            break
+        if len(section["text"]) > left:
+            section = dict(section)
+            section["text"] = section["text"][:left] + "\n... (truncated)"
+        left -= len(section["text"])
+        kept.append(section)
+    return kept
