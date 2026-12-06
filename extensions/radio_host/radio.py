@@ -1455,11 +1455,15 @@ class RadioHost:
         """Live status for the prompt when the conversation is about the radio."""
         if key != RECON_KEY or not is_relevant(answer):
             return []
+        contributions: list[dict[str, Any]] = []
         status = await self.get_live_status()
-        if not status:
-            return []
-        log_info("[radio_host] Injecting live radio status into prompt")
-        return [{"content": format_status(status)}]
+        if status:
+            log_info("[radio_host] Injecting live radio status into prompt")
+            contributions.append({"content": format_status(status)})
+        # What the persona remembers from its own broadcasts: left out of ordinary recall,
+        # so a conversation about the radio asks for it (the Core does the recalling).
+        contributions.append({"recall": {"query": text, "limit": 3}})
+        return contributions
 
     async def get_live_status(self) -> dict[str, Any] | None:
         """The current live radio status for prompt injection (``None`` when the

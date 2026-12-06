@@ -922,9 +922,11 @@ async def test_the_live_status_is_added_only_for_radio_questions(
         "schedule_description": "Night show",
     }
     monkeypatch.setattr(host, "get_live_status", AsyncMock(return_value=status))
-    (snippet,) = await host.on_contribute(
-        "radio_status", {"radio_status": True}, "", ""
+    snippet, recall = await host.on_contribute(
+        "radio_status", {"radio_status": True}, "what is on air?", ""
     )
+    # The memories of its broadcasts are asked of the Core, which recalls them.
+    assert recall == {"recall": {"query": "what is on air?", "limit": 3}}
     text = snippet["content"]
     for needle in (
         "Radio Dee",
@@ -939,7 +941,19 @@ async def test_the_live_status_is_added_only_for_radio_questions(
     )
     assert await host.on_contribute("other_key", True, "", "") == []
     monkeypatch.setattr(host, "get_live_status", AsyncMock(return_value=None))
-    assert await host.on_contribute("radio_status", True, "", "") == []
+    # Not configured: nothing on air to say, but its memories can still be asked for.
+    assert await host.on_contribute("radio_status", True, "the show", "") == [
+        {"recall": {"query": "the show", "limit": 3}}
+    ]
+
+
+def test_the_radio_declares_the_sessions_only_a_radio_question_recalls() -> None:
+    from core.extensions.manifest import load_manifest
+
+    manifest = load_manifest(SOURCE / "synth-extension.toml")
+    (question,) = manifest.provides.recon
+    assert question.recall_session_prefixes == ("radio_host:", "radio_host_")
+    assert all(p.startswith("radio_host") for p in question.recall_session_prefixes)
 
 
 def test_an_offline_station_is_said_to_be_offline() -> None:

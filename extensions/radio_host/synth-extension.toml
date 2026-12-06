@@ -7,6 +7,13 @@ description = "Turns the synth into the live DJ of an AzuraCast station: it comm
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.3"
+date = "2026-12-06"
+notes = [
+    "When the talk is about the radio, the memories of its broadcasts come back into the prompt, as they did before the radio became an extension.",
+]
+
+[[changelog]]
 version = "0.1.2"
 date = "2026-12-06"
 notes = [
@@ -49,6 +56,9 @@ message_action = "radio_speak"
 key = "radio_status"
 instruction = "Determine whether the user's message is about the live radio broadcast (for example: the song currently playing, what is on air, the station, the DJ set, what plays next, or the listeners). If YES, return: {\"radio_status\": true}. If it is NOT about the live radio, return: {\"radio_status\": false}. Do not base this on any single word; judge the overall intent of the message."
 priority = 5
+# The radio's broadcasts are memory, but only matter when the talk is about the radio: they are
+# left out of ordinary recall and recalled when this question says the turn is about it.
+recall_session_prefixes = ["radio_host:", "radio_host_"]
 
 [provides.web]
 static = "web"
