@@ -21,6 +21,8 @@ and what a fresh installation installs its defaults from.
 | `official/discord` | Discord bot interface: servers, channels, threads, DMs, files, replies, reactions, voice channels and calls, classic or held by a Live engine such as `gemini_live` | no |
 | `official/matrix` | Matrix interface (rooms, threads, replies, files) | no |
 | `official/radio_host` | AzuraCast Radio DJ: the synth speaks between songs on your station (needs ffmpeg) | no |
+| `official/retroxr` | **Experimental.** RetroXR Rift Vessel: the synth steps into a RetroXR VR room through the Rift Summoner of the `xenu.synth_rift` mod (needs the Rift Vessel and Goals) | no |
+| `official/minecraft` | **Experimental.** Minecraft Rift Vessel: the synth lives in a Minecraft world as a Mineflayer bot, with her goals, bases and quests kept by the Vessel (Node.js and the bridge's packages are fetched by SyntH at install; needs the Rift Vessel and Goals) | no |
 
 ## Releases
 
@@ -112,7 +114,7 @@ official channel; mod.io is where people find them, and **where anybody can publ
 
 After the release is published, every run (a push to `develop` or `main`, or a manual one, where
 **modio** is ticked by default and can be unticked) also runs `scripts/publish_modio.py dist`.
-Mind that `develop` is public too: a version bumped there is live on mod.io at once.
+Mind that `develop` is public too: a version bumped there is live on mod.io at once, until the repository variable `MODIO_PUBLISH_DEVELOP` is set to `false` (do it when `develop` is merged into `main`: from then on only `main` goes to mod.io).
 For each package it:
 
 - **creates** the mod the first time (name, summary and description from the manifest and
@@ -165,7 +167,7 @@ the same way:
 | `interface` | provides a user-facing interface (chat platform, API) | `discord`, `fluxer`, `matrix`, `openai_api`, `telegram`, `telegram_bot` |
 | `engine` | an engine kind, an endpoint, or a wire protocol for external endpoints | `auris_vosk`, `protocol_fish`, `protocol_harmony`, `vox_kitten`, `zen` |
 | `skin` | provides skins | `skin_miku`, `skin_riko` |
-| `riftvessel` | provides a Rift Vessel connector | none yet |
+| `riftvessel` | provides a Rift Vessel connector | `minecraft`, `retroxr` |
 | `karada` | subscribes to Karada's frames (draws or carries the avatar: VRM, Inochi2D adapters to come) | none yet |
 | `generic` | anything else: a page, a window, actions | `radio_host` |
 | `grillo` | a G.R.I.L.L.O. plugin: no extension can be one yet | none |

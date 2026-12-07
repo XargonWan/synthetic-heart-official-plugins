@@ -1,0 +1,126 @@
+schema = 1
+
+[extension]
+id = "official/minecraft"
+name = "Minecraft"
+description = "Lets SyntH live in a Minecraft world: a Mineflayer bot she drives, with her own goals, bases and quests, a way to look things up in the wiki, and a survival reflex."
+author = "XargonWan"
+experimental = true
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-12-07"
+notes = [
+    "Minecraft is now an extension: it was a Rift Vessel sub-plugin of the Core. Node.js and the bridge's packages are fetched by the Core when it is installed (nothing downloads at the first use any more), and the settings you had are carried over.",
+    "What she knows about the world is looked up by the Vessel (this extension only says what Minecraft is); her goals, bases and quests stay where they were.",
+    "The old single skin command setting (MINECRAFT_SKIN_COMMAND_TEMPLATE) is gone: use MINECRAFT_SKIN_COMMAND_TEMPLATES.",
+]
+
+[compat]
+core_api = ">=0.1,<1"
+
+[entry]
+module = "ext_main"
+function = "main"
+
+[provides]
+
+[[provides.vessels]]
+name = "minecraft"
+label = "Minecraft (Mineflayer)"
+capabilities = ["movement", "chat", "perception", "interaction", "local"]
+
+[[requires.runtimes]]
+name = "node"
+version = ">=22,<23"
+lockfile = "bridge/package-lock.json"
+
+[permissions]
+capabilities = [
+    "log",
+    "config",
+    "vessel.connector",
+    "goals.manage",
+    "bases.manage",
+    "quests.manage",
+]
+# The wiki the Vessel consults for this world. The Minecraft server and the bridge are the
+# operator's choice (an address typed in the settings) and a loopback port.
+network = ["minecraft.wiki:443"]
+
+[config.MINECRAFT_SERVER_HOST]
+safety = "unsafe"
+type = "string"
+label = "Server host"
+description = "The Minecraft server the bot joins. Use the machine's address; 127.0.0.1 inside a container is remapped to the Docker host."
+default = "127.0.0.1"
+
+[config.MINECRAFT_SERVER_PORT]
+safety = "unsafe"
+type = "int"
+label = "Server port"
+description = "The port of the Minecraft server (the number \"Open to LAN\" shows, or the server's own)."
+default = 44383
+
+[config.MINECRAFT_SERVER_VERSION]
+safety = "unsafe"
+type = "string"
+label = "Server version"
+description = "Pin the protocol version when the server announces one the bundled minecraft-data does not know. Empty: detected."
+default = ""
+
+[config.MINECRAFT_BRIDGE_HOST]
+safety = "unsafe"
+type = "string"
+label = "Bridge host"
+description = "The address the local Mineflayer bridge listens on."
+default = "127.0.0.1"
+
+[config.MINECRAFT_BRIDGE_PORT]
+safety = "unsafe"
+type = "int"
+label = "Bridge port"
+description = "The port the local Mineflayer bridge listens on."
+default = 8137
+
+[config.MINECRAFT_BRIDGE_RUN_AT_START]
+safety = "unsafe"
+type = "bool"
+label = "Start the bridge at boot"
+description = "By default the bridge starts only when she enters the world."
+default = false
+
+[config.MINECRAFT_BOT_USERNAME_OVERRIDE]
+safety = "safe"
+type = "string"
+label = "Bot username"
+description = "The bot's name in the world. Empty: her own name."
+default = ""
+
+[config.MINECRAFT_KNOWN_PLAYERS]
+safety = "safe"
+type = "string"
+label = "Known players"
+description = "JSON of username to a short label, for people she should recognise, for example {\"alice\": \"my friend\"}."
+default = "{}"
+
+[config.MINECRAFT_SKIN_URL]
+safety = "unsafe"
+type = "string"
+label = "Skin URL"
+description = "A web address of a skin PNG she wears in the world (applied with the skin command of the server)."
+default = ""
+
+[config.MINECRAFT_SKIN_MODEL]
+safety = "safe"
+type = "string"
+label = "Skin model"
+description = "classic or slim."
+default = "classic"
+
+[config.MINECRAFT_SKIN_COMMAND_TEMPLATES]
+safety = "unsafe"
+type = "string"
+label = "Skin commands"
+description = "Server commands that apply the skin, one per line; {url} and {model} are replaced."
+default = ""
