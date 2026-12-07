@@ -1,0 +1,50 @@
+schema = 1
+
+[extension]
+id = "official/retroxr"
+name = "RetroXR Rift"
+description = "Lets SyntH step into a RetroXR room (the VR retro-gaming room) through the Synthetic Heart Rift Summoner: she moves, speaks, looks at things and hands them over, but never plays."
+author = "XargonWan"
+experimental = true
+
+[[changelog]]
+version = "0.1.0"
+date = "2026-12-07"
+notes = [
+    "RetroXR is now an extension: it was a Rift Vessel sub-plugin of the Core. The mod connects to /x/official/retroxr/ws/rift (it used to be /api/vessel/retroxr/ws), so the mod's address needs the new path.",
+    "A voice clip the player records is limited to about 420 kB (a dozen seconds of speech), the limit of one frame on the Core's web socket; it used to be 8 MB.",
+]
+
+[compat]
+core_api = ">=0.1,<1"
+
+[entry]
+module = "ext_main"
+function = "main"
+
+[provides]
+
+[[provides.vessels]]
+name = "retroxr"
+label = "RetroXR (Rift Summoner)"
+# A room is where she lives: what was said stays said on the next visit, until the player
+# clears it from the pod's menu.
+remembers_chat = true
+capabilities = ["movement", "chat", "perception", "interaction"]
+
+[provides.web]
+# The mod's socket: /x/official/retroxr/ws/rift, behind the WebUI token.
+websockets = true
+
+[permissions]
+capabilities = [
+    "log",
+    "vessel.connector",
+    "goals.manage",
+    "voice.synthesize",
+    "voice.play",
+    "voice.transcribe",
+    "karada.subscribe",
+    "karada.presence",
+    "web.ws",
+]
