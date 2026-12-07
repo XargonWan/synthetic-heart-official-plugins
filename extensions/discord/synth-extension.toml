@@ -7,11 +7,17 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.7"
+date = "2026-12-07"
+notes = [
+    "The token is read once at start, with no repeated reads; saving a new one restarts the extension.",
+]
+
+[[changelog]]
 version = "0.2.6"
 date = "2026-12-07"
 notes = [
     "Changing a connection setting restarts the extension, so it takes effect without restarting SyntH.",
-    "A token saved in the settings while the extension runs is picked up within seconds, without a restart.",
 ]
 
 [[changelog]]

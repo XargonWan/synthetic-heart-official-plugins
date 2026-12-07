@@ -163,28 +163,14 @@ class Bridge:
         return True
 
 
-async def wait_for_token(ctx: Context) -> str:
-    """The FLUXER_TOKEN, waiting for it: the settings page saves while the extension is already
-    running, so a token set later is picked up within seconds, without a restart. ``""`` when
-    the extension is stopped first."""
-    warned = False
-    while not ctx.stopping.is_set():
-        token = str(await ctx.config.get("FLUXER_TOKEN") or "").strip()
-        if token:
-            return token
-        if not warned:
-            ctx.log.warning(
-                "FLUXER_TOKEN is not configured: Fluxer is idle until it is set in the settings"
-            )
-            warned = True
-        with contextlib.suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(ctx.stopping.wait(), 5)
-    return ""
-
-
 async def main(ctx: Context) -> None:
-    token = await wait_for_token(ctx)
+    token = str(await ctx.config.get("FLUXER_TOKEN") or "").strip()
     if not token:
+        # Read once, at start: setting FLUXER_TOKEN restarts the extension (``restart = true``).
+        ctx.log.warning(
+            "FLUXER_TOKEN is not configured: Fluxer is idle until it is set"
+        )
+        await ctx.stopping.wait()
         return
     api = convert.resolve_api_base(
         str(await ctx.config.get("FLUXER_API_BASE_URL") or ""),
