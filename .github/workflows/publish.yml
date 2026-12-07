@@ -12,7 +12,9 @@ name: publish
 #
 # Both channels are also published on mod.io (https://mod.io/g/synthetic-heart): one mod per
 # extension, created the first time and updated when its version changes
-# (scripts/publish_modio.py). A manual run can leave it out by unticking "modio".
+# (scripts/publish_modio.py). A manual run can leave it out by unticking "modio". Once develop is
+# merged into main, set the repository VARIABLE MODIO_PUBLISH_DEVELOP to "false": from then on
+# only main is published on mod.io and a develop build never is.
 
 on:
   push:
@@ -235,7 +237,10 @@ jobs:
       # it does turn the run red, so it is noticed. Nothing is changed for a version that is
       # already there. Set up: the secret MODIO_ACCESS_TOKEN (see README, "mod.io").
       - name: Publish on mod.io
-        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.modio)
+        if: >-
+          github.event_name != 'pull_request'
+          && (github.event_name != 'workflow_dispatch' || inputs.modio)
+          && (steps.channel.outputs.branch == 'main' || vars.MODIO_PUBLISH_DEVELOP != 'false')
         env:
           MODIO_ACCESS_TOKEN: ${{ secrets.MODIO_ACCESS_TOKEN }}
           MODIO_API_URL: ${{ vars.MODIO_API_URL }}
