@@ -203,6 +203,22 @@ class TestRegistration:
         assert telegram.calls == []
 
     @pytest.mark.asyncio
+    async def test_a_token_saved_while_it_runs_is_picked_up_without_a_restart(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        h, host = rig.harness, rig.host
+        install_telegram(h, ptb_lib, telegram, BOTFATHER_TOKEN="")
+        await h.supervisor.start(EXT_ID)
+        await h.wait_for(lambda: any("not configured" in m for _, _, m in logged(h)))
+        assert "telegram_bot" not in host.interfaces
+        config_port = h.ports.config
+        assert isinstance(config_port, MemoryConfig)
+        config_port.values[EXT_ID]["BOTFATHER_TOKEN"] = (
+            TOKEN  # the settings page saved it
+        )
+        await h.wait_for(lambda: "telegram_bot" in host.interfaces, timeout=20)
+
+    @pytest.mark.asyncio
     async def test_a_refused_token_is_reported_not_retried_in_a_loop(
         self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
     ) -> None:

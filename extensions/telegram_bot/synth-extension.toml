@@ -7,6 +7,14 @@ description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.7"
+date = "2026-12-07"
+notes = [
+    "Changing a connection setting restarts the extension, so it takes effect without restarting SyntH.",
+    "A token saved in the settings while the extension runs is picked up within seconds, without a restart.",
+]
+
+[[changelog]]
 version = "0.1.6"
 date = "2026-12-07"
 notes = [
@@ -76,6 +84,7 @@ network = ["api.telegram.org:443"]
 requirements = ["python-telegram-bot==22.6"]
 
 [config.BOTFATHER_TOKEN]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Bot token"
@@ -84,6 +93,7 @@ sensitive = true
 required = true
 
 [config.TELEGRAM_API_URL]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Bot API server"
@@ -91,6 +101,7 @@ description = "Base URL of the Bot API server (change it only for a local Bot AP
 default = "https://api.telegram.org"
 
 [config.POLL_TIMEOUT]
+restart = true
 safety = "safe"
 type = "int"
 label = "Long-poll seconds"

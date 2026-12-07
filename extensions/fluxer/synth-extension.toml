@@ -8,6 +8,14 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.4"
+date = "2026-12-07"
+notes = [
+    "Changing a connection setting restarts the extension, so it takes effect without restarting SyntH.",
+    "A token saved in the settings while the extension runs is picked up within seconds, without a restart.",
+]
+
+[[changelog]]
 version = "0.1.3"
 date = "2026-12-06"
 notes = [
@@ -55,6 +63,7 @@ network = ["*.fluxer.app:443"]  # a self-hosted instance is the operator's to ad
 requirements = ["aiohttp>=3.9"]
 
 [config.FLUXER_TOKEN]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Bot token"
@@ -63,6 +72,7 @@ sensitive = true
 required = true
 
 [config.FLUXER_API_BASE_URL]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "API base URL"
@@ -70,6 +80,7 @@ description = "REST API of your instance; {v} is replaced by the API version."
 default = "https://api.fluxer.app/v{v}"
 
 [config.FLUXER_GATEWAY_URL]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Gateway URL"
@@ -77,6 +88,7 @@ description = "WebSocket gateway of your instance."
 default = "wss://gateway.fluxer.app/?v=1&encoding=json"
 
 [config.FLUXER_API_VERSION]
+restart = true
 safety = "safe"
 type = "int"
 label = "API version"

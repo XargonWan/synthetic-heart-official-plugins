@@ -613,11 +613,28 @@ def refusal_reason(problem: BaseException | None) -> str:
     return f"could not connect to Discord ({type(problem).__name__})"
 
 
+async def wait_for_token(ctx: Context) -> str:
+    """The DISCORD_BOT_TOKEN, waiting for it: the settings page saves while the extension is already
+    running, so a token set later is picked up within seconds, without a restart. ``""`` when
+    the extension is stopped first."""
+    warned = False
+    while not ctx.stopping.is_set():
+        token = str(await ctx.config.get("DISCORD_BOT_TOKEN") or "").strip()
+        if token:
+            return token
+        if not warned:
+            ctx.log.warning(
+                "DISCORD_BOT_TOKEN is not configured: Discord is idle until it is set in the settings"
+            )
+            warned = True
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(ctx.stopping.wait(), 5)
+    return ""
+
+
 async def main(ctx: Context) -> None:
-    token = str(await ctx.config.get("DISCORD_BOT_TOKEN") or "").strip()
+    token = await wait_for_token(ctx)
     if not token:
-        ctx.log.warning("DISCORD_BOT_TOKEN is not configured: Discord is idle")
-        await ctx.stopping.wait()
         return
     client = build_client()
     bridge = Bridge(ctx, client)

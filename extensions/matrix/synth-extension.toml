@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.4"
+date = "2026-12-07"
+notes = [
+    "Changing a connection setting restarts the extension, so it takes effect without restarting SyntH.",
+]
+
+[[changelog]]
 version = "0.1.3"
 date = "2026-12-06"
 notes = [
@@ -57,6 +64,7 @@ network = ["*.matrix.org:443"]  # a self-hosted homeserver is the operator's to 
 requirements = ["matrix-nio>=0.24"]
 
 [config.MATRIX_HOMESERVER]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Homeserver"
@@ -64,6 +72,7 @@ description = "Base URL of the Matrix homeserver (e.g. https://matrix.org)."
 default = "https://matrix.org"
 
 [config.MATRIX_USER]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Matrix user id"
@@ -71,6 +80,7 @@ description = "The bot's MXID (e.g. @yoursynth:matrix.org)."
 required = true
 
 [config.MATRIX_PASSWORD]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Password"
@@ -79,6 +89,7 @@ sensitive = true
 default = ""
 
 [config.MATRIX_ACCESS_TOKEN]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Access token"
@@ -87,6 +98,7 @@ sensitive = true
 default = ""
 
 [config.MATRIX_DEVICE_ID]
+restart = true
 safety = "safe"
 type = "string"
 label = "Device id"
@@ -94,6 +106,7 @@ description = "Device identifier to reuse when establishing a session."
 default = ""
 
 [config.MATRIX_DEVICE_NAME]
+restart = true
 safety = "safe"
 type = "string"
 label = "Device name"

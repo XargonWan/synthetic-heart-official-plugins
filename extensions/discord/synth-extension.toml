@@ -7,6 +7,14 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.6"
+date = "2026-12-07"
+notes = [
+    "Changing a connection setting restarts the extension, so it takes effect without restarting SyntH.",
+    "A token saved in the settings while the extension runs is picked up within seconds, without a restart.",
+]
+
+[[changelog]]
 version = "0.2.5"
 date = "2026-12-07"
 notes = [
@@ -79,6 +87,7 @@ network = ["discord.com:443", "*.discord.gg:443", "*.discordapp.com:443", "*.dis
 requirements = ["discord.py[voice]>=2.7", "discord-ext-voice-recv>=0.5.2a179", "davey>=0.1.4"]
 
 [config.DISCORD_BOT_TOKEN]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Bot token"

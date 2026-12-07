@@ -358,11 +358,28 @@ async def poll(bridge: Bridge, ctx: Context, timeout: int) -> None:
                 await bridge.handle_message(update.message)
 
 
+async def wait_for_token(ctx: Context) -> str:
+    """The BOTFATHER_TOKEN, waiting for it: the settings page saves while the extension is already
+    running, so a token set later is picked up within seconds, without a restart. ``""`` when
+    the extension is stopped first."""
+    warned = False
+    while not ctx.stopping.is_set():
+        token = str(await ctx.config.get("BOTFATHER_TOKEN") or "").strip()
+        if token:
+            return token
+        if not warned:
+            ctx.log.warning(
+                "BOTFATHER_TOKEN is not configured: Telegram is idle until it is set in the settings"
+            )
+            warned = True
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(ctx.stopping.wait(), 5)
+    return ""
+
+
 async def main(ctx: Context) -> None:
-    token = str(await ctx.config.get("BOTFATHER_TOKEN") or "").strip()
+    token = await wait_for_token(ctx)
     if not token:
-        ctx.log.warning("BOTFATHER_TOKEN is not configured: Telegram is idle")
-        await ctx.stopping.wait()
         return
     api = str(
         await ctx.config.get("TELEGRAM_API_URL") or "https://api.telegram.org"

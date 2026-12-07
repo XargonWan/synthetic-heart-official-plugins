@@ -7,6 +7,13 @@ description = "Chat and take voice calls through a Telegram user account (Teleth
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.7"
+date = "2026-12-07"
+notes = [
+    "Changing a connection setting restarts the extension, so it takes effect without restarting SyntH.",
+]
+
+[[changelog]]
 version = "0.1.6"
 date = "2026-12-07"
 notes = [
@@ -81,6 +88,7 @@ network = ["*.telegram.org:443", "*.t.me:443"]
 requirements = ["telethon>=1.36", "py-tgcalls>=2.0"]
 
 [config.TELEGRAM_API_ID]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "API ID"
@@ -89,6 +97,7 @@ sensitive = true
 required = true
 
 [config.TELEGRAM_API_HASH]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "API hash"
@@ -96,6 +105,7 @@ sensitive = true
 required = true
 
 [config.TELEGRAM_PHONE]
+restart = true
 safety = "unsafe"
 type = "string"
 label = "Phone number"
