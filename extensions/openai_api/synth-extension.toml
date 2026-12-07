@@ -7,6 +7,13 @@ description = "Talk to SyntH from any OpenAI-compatible client: models, chat com
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.5"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+]
+
+[[changelog]]
 version = "0.1.4"
 date = "2026-12-07"
 notes = [
@@ -71,6 +78,7 @@ description = "TCP port the API listens on."
 default = 11435
 
 [config.OPENAI_API_HOST]
+advanced = true
 restart = true
 safety = "unsafe"
 type = "string"
@@ -88,6 +96,7 @@ sensitive = true
 default = ""
 
 [config.OPENAI_API_MAX_HISTORY]
+advanced = true
 restart = true
 safety = "safe"
 type = "int"
@@ -96,6 +105,7 @@ description = "How many earlier messages of a request are used to build the prom
 default = 20
 
 [config.OPENAI_API_TIMEOUT]
+advanced = true
 restart = true
 safety = "safe"
 type = "int"

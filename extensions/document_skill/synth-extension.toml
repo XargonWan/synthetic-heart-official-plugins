@@ -7,6 +7,13 @@ description = "Read a PDF or DOCX and split it into its chapters, so the synth c
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.1"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+]
+
+[[changelog]]
 version = "0.1.0"
 date = "2026-12-06"
 notes = [
@@ -38,6 +45,7 @@ description = "Off (the safe default): a reading on the avatar stops after each 
 default = false
 
 [config.DOCUMENT_READ_PAUSE_CHARS]
+advanced = true
 safety = "unsafe"
 type = "int"
 label = "Pause Reading After (characters)"

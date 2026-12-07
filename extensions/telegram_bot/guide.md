@@ -12,7 +12,7 @@ with an **HTTP API token** that looks like `123456789:AA...`.
 
 ## 2. Fill in the key
 
-Paste that token into **`TELEGRAM_BOT_TOKEN`** in the settings above and save.
+Paste that token into **`BOTFATHER_TOKEN`** in the settings above and save.
 SyntH connects to Telegram automatically once a valid token is present.
 
 ## 3. Talk to your bot

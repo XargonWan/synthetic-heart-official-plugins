@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.6"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+]
+
+[[changelog]]
 version = "0.1.5"
 date = "2026-12-07"
 notes = [
@@ -78,6 +85,7 @@ sensitive = true
 required = true
 
 [config.FLUXER_API_BASE_URL]
+advanced = true
 restart = true
 safety = "unsafe"
 type = "string"
@@ -86,6 +94,7 @@ description = "REST API of your instance; {v} is replaced by the API version."
 default = "https://api.fluxer.app/v{v}"
 
 [config.FLUXER_GATEWAY_URL]
+advanced = true
 restart = true
 safety = "unsafe"
 type = "string"
@@ -94,6 +103,7 @@ description = "WebSocket gateway of your instance."
 default = "wss://gateway.fluxer.app/?v=1&encoding=json"
 
 [config.FLUXER_API_VERSION]
+advanced = true
 restart = true
 safety = "safe"
 type = "int"

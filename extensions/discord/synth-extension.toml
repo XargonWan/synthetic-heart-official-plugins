@@ -7,6 +7,13 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.8"
+date = "2026-12-07"
+notes = [
+    "The bot comes online even when the Message Content intent is still off: it then reads direct messages and messages that mention it, and the log says how to switch the intent on. Before, it stayed offline until the intent was enabled and the extension restarted.",
+]
+
+[[changelog]]
 version = "0.2.7"
 date = "2026-12-07"
 notes = [

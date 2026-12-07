@@ -775,6 +775,61 @@ class TestLifecycle:
         assert await rig.bridge.set_avatar("discord_bot", b"png", "v1", False) is False
 
 
+class TestWithoutTheContentIntent:
+    """Message Content is a privileged intent the operator must switch on. Until then the bot
+    comes online anyway: Discord sends the text of direct messages and mentions only."""
+
+    @pytest.mark.asyncio
+    async def test_a_server_message_hidden_by_discord_is_dropped(
+        self, rig: SimpleNamespace
+    ) -> None:
+        rig.bridge.content_intent = False
+        await rig.bridge.on_message(
+            Message(200, ALICE, "", Channel(22, "general", GUILD), GUILD)
+        )
+        assert rig.ctx.inbound == []
+
+    @pytest.mark.asyncio
+    async def test_mentions_and_direct_messages_still_arrive(
+        self, rig: SimpleNamespace
+    ) -> None:
+        rig.bridge.content_intent = False
+        await rig.bridge.on_message(
+            Message(201, ALICE, "<@42> hello", Channel(22, "general", GUILD), GUILD)
+        )
+        await rig.bridge.on_message(Message(202, ALICE, "hi", Channel(900, None), None))
+        assert [c["message_id"] for c in rig.ctx.inbound] == ["201", "202"]
+
+    @pytest.mark.asyncio
+    async def test_a_refused_intent_makes_it_connect_again_without_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: list[bool] = []
+
+        async def fake_serve(ctx: Any, token: str, *, content_intent: bool) -> bool:
+            asked.append(content_intent)
+            return content_intent  # Discord refuses the first, accepts the second
+
+        monkeypatch.setattr(ext_main, "serve", fake_serve)
+        ctx = Ctx(tmp_path, DISCORD_BOT_TOKEN="token")
+        await ext_main.main(ctx)  # type: ignore[arg-type]
+        assert asked == [True, False]
+
+    @pytest.mark.asyncio
+    async def test_a_working_connection_is_not_repeated(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: list[bool] = []
+
+        async def fake_serve(ctx: Any, token: str, *, content_intent: bool) -> bool:
+            asked.append(content_intent)
+            return False
+
+        monkeypatch.setattr(ext_main, "serve", fake_serve)
+        await ext_main.main(Ctx(tmp_path, DISCORD_BOT_TOKEN="token"))  # type: ignore[arg-type]
+        assert asked == [True]
+
+
 def test_the_extension_loads_in_its_sandbox(tmp_path: Path) -> None:
     """``python -S -I`` with the package's own ``lib/``: discord.py imports there."""
     uv = shutil.which("uv")

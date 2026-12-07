@@ -7,6 +7,14 @@ description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.1"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+    "The setup guide names the right key (BOTFATHER_TOKEN).",
+]
+
+[[changelog]]
 version = "0.2.0"
 date = "2026-12-07"
 notes = [
@@ -113,6 +121,7 @@ sensitive = true
 required = true
 
 [config.TELEGRAM_API_URL]
+advanced = true
 restart = true
 safety = "unsafe"
 type = "string"
@@ -128,6 +137,7 @@ description = "Set the synth avatar as the bot's profile picture."
 default = true
 
 [config.POLL_TIMEOUT]
+advanced = true
 restart = true
 safety = "safe"
 type = "int"

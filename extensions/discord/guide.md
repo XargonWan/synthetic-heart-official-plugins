@@ -3,7 +3,8 @@
 1. In the [Discord Developer Portal](https://discord.com/developers/applications) create an
    application, add a **Bot**, and press **Reset Token** to copy it.
 2. On the same Bot tab, switch on **MESSAGE CONTENT INTENT** (Privileged Gateway Intents).
-   Without it the bot cannot read what people write.
+   Without it the bot still comes online, but reads only direct messages and messages that
+   mention it. After switching it on, restart the extension (switch it off and on).
 3. Paste the token into **Bot token** here and save.
 4. Invite the bot: OAuth2 > URL Generator, scope `bot`, with at least *Send Messages* and
    *Read Message History*.

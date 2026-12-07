@@ -7,6 +7,13 @@ description = "Turns the synth into the live DJ of an AzuraCast station: it comm
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.4"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+]
+
+[[changelog]]
 version = "0.1.3"
 date = "2026-12-06"
 notes = [
@@ -123,6 +130,7 @@ description = "When enabled, Synth only speaks on air if there is at least one l
 default = true
 
 [config.RADIO_HOST_POLL_INTERVAL_S]
+advanced = true
 safety = "safe"
 type = "int"
 label = "Track Poll Interval (s)"
@@ -137,6 +145,7 @@ description = "Number of songs to play before Synth speaks (1 = every song)."
 default = 1
 
 [config.RADIO_HOST_LISTENER_HISTORY]
+advanced = true
 safety = "safe"
 type = "int"
 label = "Listener History Count"
@@ -166,6 +175,7 @@ sensitive = true
 default = "synthradio"
 
 [config.RADIO_HOST_GAIN_DB]
+advanced = true
 safety = "unsafe"
 type = "float"
 label = "Audio Gain (dB)"
@@ -180,6 +190,7 @@ description = "When enabled, Synth announces the next song. When disabled, Synth
 default = false
 
 [config.RADIO_HOST_ON_THE_FLY_TIMEOUT_S]
+advanced = true
 safety = "safe"
 type = "float"
 label = "On-the-fly Banter Timeout (s)"

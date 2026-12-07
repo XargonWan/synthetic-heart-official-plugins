@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.1"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+]
+
+[[changelog]]
 version = "0.1.0"
 date = "2026-12-07"
 notes = [
@@ -63,6 +70,7 @@ description = "The port of the Minecraft server (the number \"Open to LAN\" show
 default = 44383
 
 [config.MINECRAFT_SERVER_VERSION]
+advanced = true
 safety = "unsafe"
 type = "string"
 label = "Server version"
@@ -70,6 +78,7 @@ description = "Pin the protocol version when the server announces one the bundle
 default = ""
 
 [config.MINECRAFT_BRIDGE_HOST]
+advanced = true
 safety = "unsafe"
 type = "string"
 label = "Bridge host"
@@ -77,6 +86,7 @@ description = "The address the local Mineflayer bridge listens on."
 default = "127.0.0.1"
 
 [config.MINECRAFT_BRIDGE_PORT]
+advanced = true
 safety = "unsafe"
 type = "int"
 label = "Bridge port"
@@ -84,6 +94,7 @@ description = "The port the local Mineflayer bridge listens on."
 default = 8137
 
 [config.MINECRAFT_BRIDGE_RUN_AT_START]
+advanced = true
 safety = "unsafe"
 type = "bool"
 label = "Start the bridge at boot"
@@ -91,6 +102,7 @@ description = "By default the bridge starts only when she enters the world."
 default = false
 
 [config.MINECRAFT_BOT_USERNAME_OVERRIDE]
+advanced = true
 safety = "safe"
 type = "string"
 label = "Bot username"
@@ -119,6 +131,7 @@ description = "classic or slim."
 default = "classic"
 
 [config.MINECRAFT_SKIN_COMMAND_TEMPLATES]
+advanced = true
 safety = "unsafe"
 type = "string"
 label = "Skin commands"

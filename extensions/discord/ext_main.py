@@ -65,9 +65,14 @@ ACTIONS: dict[str, dict[str, Any]] = {
 class Bridge:
     """One bot account, one process."""
 
-    def __init__(self, ctx: Context, client: discord.Client) -> None:
+    def __init__(
+        self, ctx: Context, client: discord.Client, content_intent: bool = True
+    ) -> None:
         self.ctx = ctx
         self.client = client
+        #: False when the bot runs without the privileged Message Content intent: Discord then
+        #: sends the text only of direct messages and of messages that mention the bot.
+        self.content_intent = content_intent
         self.registered = False
         #: Why the bridge gave up on its own (the Core refused it), for the log.
         self.refusal: str | None = None
@@ -85,6 +90,12 @@ class Bridge:
             return  # our own message
         if message.author.bot:
             return  # another bot: no loops
+        if (
+            not self.content_intent
+            and message.guild is not None
+            and not message.content
+        ):
+            return  # a server message Discord hid from a bot without the intent
         try:
             await self._deliver_inbound(message, me)
         except Exception as exc:  # noqa: BLE001 - one message must not stop the client
@@ -598,9 +609,10 @@ class Bridge:
         await self.ctx.calls.provider(convert.INTERFACE_ID, stream=True)
 
 
-def build_client() -> discord.Client:
+def build_client(message_content: bool = True) -> discord.Client:
     intents = discord.Intents.default()
-    intents.message_content = True  # a privileged intent: the operator enables it
+    # A privileged intent: the operator enables it in the Developer Portal.
+    intents.message_content = message_content
     return discord.Client(intents=intents)
 
 
@@ -622,8 +634,25 @@ async def main(ctx: Context) -> None:
         )
         await ctx.stopping.wait()
         return
-    client = build_client()
-    bridge = Bridge(ctx, client)
+    if await serve(ctx, token, content_intent=True):
+        # The Message Content intent is off for this bot. Rather than sit offline until it is
+        # switched on, come online without it: direct messages and mentions still arrive.
+        ctx.log.warning(
+            "the Message Content intent is off for this bot: running without it, so only "
+            "direct messages and messages that mention it are read. Switch it on in the "
+            "Discord Developer Portal (Bot > Privileged Gateway Intents) and restart the "
+            "extension to read every message"
+        )
+        await serve(ctx, token, content_intent=False)
+
+
+async def serve(ctx: Context, token: str, *, content_intent: bool) -> bool:
+    """Connect and stay connected until the extension stops.
+
+    Returns True only when Discord refused the connection because the Message Content intent
+    is off and ``content_intent`` asked for it, so the caller can try again without it."""
+    client = build_client(content_intent)
+    bridge = Bridge(ctx, client, content_intent)
     client.event(bridge.on_message)
     client.event(bridge.on_ready)
     client.event(bridge.on_voice_state_update)
@@ -641,11 +670,17 @@ async def main(ctx: Context) -> None:
             {run, stopping}, return_when=asyncio.FIRST_COMPLETED
         )
         if run in done:
-            reason = bridge.refusal or refusal_reason(run.exception())
+            problem = run.exception()
+            if content_intent and isinstance(
+                problem, discord.PrivilegedIntentsRequired
+            ):
+                return True
+            reason = bridge.refusal or refusal_reason(problem)
             ctx.log.error(f"{reason}: Discord is idle until it is fixed")
             if bridge.registered:
                 await ctx.interfaces.set_state(convert.INTERFACE_ID, False, reason)
             await ctx.stopping.wait()
+        return False
     finally:
         stopping.cancel()
         with contextlib.suppress(Exception):

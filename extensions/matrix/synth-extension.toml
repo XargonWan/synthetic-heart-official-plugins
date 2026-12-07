@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.5"
+date = "2026-12-07"
+notes = [
+    "Tuning settings (timeouts, ports, addresses, limits) sit under the collapsed Advanced heading of the page, so the everyday ones stay on top.",
+]
+
+[[changelog]]
 version = "0.1.4"
 date = "2026-12-07"
 notes = [
@@ -98,6 +105,7 @@ sensitive = true
 default = ""
 
 [config.MATRIX_DEVICE_ID]
+advanced = true
 restart = true
 safety = "safe"
 type = "string"
@@ -106,6 +114,7 @@ description = "Device identifier to reuse when establishing a session."
 default = ""
 
 [config.MATRIX_DEVICE_NAME]
+advanced = true
 restart = true
 safety = "safe"
 type = "string"
