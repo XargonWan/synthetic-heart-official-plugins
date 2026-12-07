@@ -309,6 +309,23 @@ class Bridge:
         except Exception as exc:  # a missing indicator is not worth an error
             self.ctx.log.debug(f"chat action failed: {type(exc).__name__}")
 
+    async def react(
+        self, interface_id: str, chat_id: str, message_id: str, emoji: str
+    ) -> bool:
+        """Put ``emoji`` on a message: the mark that a message reached the synth."""
+        if not chat_id.lstrip("-").isdigit() or not message_id.isdigit():
+            return False
+        try:
+            await self.bot.set_message_reaction(
+                chat_id=int(chat_id), message_id=int(message_id), reaction=emoji
+            )
+        except (
+            TelegramError
+        ) as exc:  # an emoji the chat does not allow, a deleted message
+            self.ctx.log.warning(f"reaction failed: {type(exc).__name__}: {exc}")
+            return False
+        return True
+
     # ----------------------------------------------------------------- names
 
     async def resolve_names(
@@ -384,6 +401,7 @@ async def main(ctx: Context) -> None:
     ctx.interfaces.on_send_message(bridge.send)
     ctx.interfaces.on_resolve_names(bridge.resolve_names)
     ctx.interfaces.on_activity(bridge.activity)
+    ctx.interfaces.on_reaction(bridge.react)
     await ctx.interfaces.register(
         convert.INTERFACE_ID,
         display_name="Telegram Bot",
@@ -392,7 +410,7 @@ async def main(ctx: Context) -> None:
         path_hint="telegram_bot/<chat_id>[/<thread_id>]",
         description="Telegram bot. Paths: telegram_bot/<chat_id> or telegram_bot/<chat_id>/<topic_id>.",
         resolve_names=True,
-        capabilities=["send_file", "send_audio", "send_voice", "activity"],
+        capabilities=["send_file", "send_audio", "send_voice", "activity", "reaction"],
     )
     ctx.log.info(f"connected as @{me.username}")
     task = asyncio.ensure_future(poll(bridge, ctx, timeout))

@@ -837,6 +837,44 @@ class TestActivity:
         assert telegram.sent("sendChatAction") == []
 
 
+class TestReaction:
+    @pytest.mark.asyncio
+    async def test_a_message_that_reaches_the_synth_gets_the_reaction(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        remote = await start(rig, ptb_lib, telegram)
+        message = SimpleNamespace(chat_id="31321637", message_id="55")
+        assert await remote.add_reaction(message, "👀") is True
+        (call,) = telegram.sent("setMessageReaction")
+        assert str(call.params["chat_id"]) == "31321637"
+        assert str(call.params["message_id"]) == "55"
+        assert "👀" in str(call.params["reaction"])
+
+    @pytest.mark.asyncio
+    async def test_a_refused_reaction_or_a_bad_id_says_no_and_does_not_raise(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        remote = await start(rig, ptb_lib, telegram)
+        telegram.fail("setMessageReaction", "Bad Request: REACTION_INVALID")
+        assert (
+            await remote.add_reaction(
+                SimpleNamespace(chat_id="1", message_id="2"), "👀"
+            )
+            is False
+        )
+        assert (
+            await remote.add_reaction(
+                SimpleNamespace(chat_id="x", message_id="2"), "👀"
+            )
+            is False
+        )
+        assert telegram.sent("setMessageReaction") == []
+
+    def test_the_manifest_grants_what_the_extension_registers(self) -> None:
+        source = (SOURCE / "ext_main.py").read_text(encoding="utf-8")
+        assert '"reaction"' in source and "on_reaction(bridge.react)" in source
+
+
 def test_the_bot_takes_speech_as_a_voice_note() -> None:
     manifest = load_manifest(SOURCE / "synth-extension.toml")
     (interface,) = manifest.provides.interfaces
