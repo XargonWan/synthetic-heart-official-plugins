@@ -107,7 +107,7 @@ class Bridge:
         files: list[Path] = []
         attachments: list[dict[str, Any]] = []
         try:
-            quoted = False
+            quoted: list[dict[str, Any]] = []
             if not backlog:
                 for kind, name, mime in media:
                     saved = await self._download(raw, name)
@@ -118,9 +118,9 @@ class Bridge:
                         )
                 if not media and replied is not None:
                     # A reply to someone's photo, sticker or voice note: the reply is about
-                    # that media, so it travels with the reply (the Core files what it sees
-                    # in it under the quoted message, and drops it if the reply was not for
-                    # the synth).
+                    # that media, so it travels with the quoted message (the Core files what
+                    # it sees in it under that message, and drops it if the reply was not
+                    # for the synth).
                     for kind, name, mime in convert.media_kinds(replied):
                         if kind not in QUOTED_KINDS:
                             continue
@@ -129,37 +129,43 @@ class Bridge:
                         )
                         if saved is not None:
                             files.append(saved)
-                            attachments.append(
+                            quoted.append(
                                 {
                                     "path": str(saved),
                                     "filename": name,
                                     "mime_type": mime,
                                 }
                             )
-                            quoted = True
+            if quoted and reply is not None:
+                reply = {**reply, "attachments": quoted}
             sender_name = convert.full_name(sender) or str(sender.id)
-            await self.ctx.interfaces.inbound(
-                convert.INTERFACE_ID,
-                path,
-                text=text,
-                sender_id=str(sender.id),
-                sender_name=sender_name,
-                sender_full_name=sender_name,
-                sender_username=getattr(sender, "username", None) or None,
-                chat_username=getattr(chat, "username", None) or None,
-                message_id=str(raw.id),
-                chat_id=str(raw.chat_id),
-                thread_id=str(thread) if thread else None,
-                chat_type=convert.chat_kind(chat),
-                chat_title=convert.title_of(chat),
-                reply_to=reply,
-                forwarded_from=await self._forward_of(raw),
-                attachments=attachments or None,
-                attachments_are_quoted=quoted,
-                is_voice_input=convert.is_spoken(raw) and not backlog,
-                timestamp=raw.date.isoformat() if raw.date else None,
-                backlog=backlog,
-            )
+            message = {
+                "text": text,
+                "sender_id": str(sender.id),
+                "sender_name": sender_name,
+                "sender_full_name": sender_name,
+                "sender_username": getattr(sender, "username", None) or None,
+                "chat_username": getattr(chat, "username", None) or None,
+                "message_id": str(raw.id),
+                "chat_id": str(raw.chat_id),
+                "thread_id": str(thread) if thread else None,
+                "chat_type": convert.chat_kind(chat),
+                "chat_title": convert.title_of(chat),
+                "reply_to": reply,
+                "forwarded_from": await self._forward_of(raw),
+                "timestamp": raw.date.isoformat() if raw.date else None,
+            }
+            if backlog:
+                # History delivered late: filed in the chat history, no turn.
+                await self.ctx.interfaces.backlog(convert.INTERFACE_ID, path, **message)
+            else:
+                await self.ctx.interfaces.inbound(
+                    convert.INTERFACE_ID,
+                    path,
+                    attachments=attachments or None,
+                    is_voice_input=convert.is_spoken(raw),
+                    **message,
+                )
             self.ctx.stats.incr("backlog" if backlog else "inbound")
         finally:
             for file in files:

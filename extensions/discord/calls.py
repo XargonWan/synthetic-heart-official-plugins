@@ -156,7 +156,7 @@ class VoiceHost:
         self.states[guild_id] = state
         try:
             opened = await self.ctx.calls.open(
-                path, str(initial_user or ""), kind="audio", announce=True
+                path, str(initial_user or ""), kind="audio"
             )
         except Exception as exc:  # noqa: BLE001
             self.states.pop(guild_id, None)

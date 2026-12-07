@@ -405,7 +405,6 @@ class TelegramCalls:
                 self._path(chat_id),
                 str(chat_id),
                 kind="video" if want_video else "audio",
-                announce=True,
             )
             state["call_id"] = opened["call_id"]
             if not state["played"]:

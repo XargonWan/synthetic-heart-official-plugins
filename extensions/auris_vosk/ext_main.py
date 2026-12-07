@@ -53,12 +53,12 @@ async def main(ctx: Context) -> None:
         raise ValueError(f"operation {op!r} is not provided by this protocol")
 
     ctx.protocols.on_request(handle)
-    await ctx.endpoints.ensure(
-        ENDPOINT,
-        "",
-        display_label="Vosk",
-        protocol="vosk",
-        extra_config={},
-        subsystem_map={"auris": True},
-    )
+    if not (await ctx.endpoints.get(ENDPOINT)).get("exists"):
+        await ctx.endpoints.add(
+            ENDPOINT,
+            "",
+            display_label="Vosk",
+            protocol="vosk",
+            subsystem_map={"auris": True},
+        )
     await ctx.stopping.wait()

@@ -67,29 +67,30 @@ class Bridge:
                             "mime_type": ref.mime_type,
                         }
                     )
-            quoted = False
-            if not attachments:
+            kwargs = item.kwargs()
+            quoted: list[dict[str, Any]] = []
+            if not attachments and kwargs.get("reply_to") is not None:
                 # A reply to someone's photo, sticker or voice note: the reply is about that
-                # media, so it travels with the reply (the Core files what it sees in it
-                # under the quoted message, and drops it if the reply was not for the synth).
+                # media, so it travels with the quoted message (the Core files what it sees
+                # in it under that message, and drops it if the reply was not for the synth).
                 for ref in item.quoted_media:
                     saved = await self._download(ref, limit=MAX_QUOTED_DOWNLOAD)
                     if saved is not None:
                         files.append(saved)
-                        attachments.append(
+                        quoted.append(
                             {
                                 "path": str(saved),
                                 "filename": ref.filename,
                                 "mime_type": ref.mime_type,
                             }
                         )
-                        quoted = True
+            if quoted:
+                kwargs["reply_to"] = {**kwargs["reply_to"], "attachments": quoted}
             await self.ctx.interfaces.inbound(
                 convert.INTERFACE_ID,
                 item.path,
                 attachments=attachments or None,
-                attachments_are_quoted=quoted,
-                **item.kwargs(),
+                **kwargs,
             )
             self.ctx.stats.incr("inbound")
         except Exception as exc:  # one bad message must not stop the polling loop

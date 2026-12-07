@@ -187,10 +187,8 @@ class FakeCalls:
         self.streamed: list[bool] = []
         self.mode = "classic"
 
-    async def open(
-        self, path: str, user_id: str, *, kind: str, announce: bool
-    ) -> dict[str, Any]:
-        self.opened.append((path, user_id, kind, announce))
+    async def open(self, path: str, user_id: str, *, kind: str) -> dict[str, Any]:
+        self.opened.append((path, user_id, kind))
         if self.on_play_during_open is not None:
             await (
                 self.on_play_during_open()
@@ -277,7 +275,7 @@ class TestCall:
         assert (
             client.source is not None and client.sink is not None
         )  # speaking + listening
-        assert h.ctx.calls.opened == [("discord_bot/11/55", "7", "audio", True)]
+        assert h.ctx.calls.opened == [("discord_bot/11/55", "7", "audio")]
         state = h.states[11]
         assert state["call_id"] == "call-1"
         # what the Core wants played is decoded into the always-on buffer

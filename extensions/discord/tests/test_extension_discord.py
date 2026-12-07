@@ -259,7 +259,7 @@ class TestInbound:
         seen: dict[str, bytes] = {}
 
         async def inbound(interface_id: str, path: str, **kw: Any) -> dict[str, Any]:
-            for item in kw["attachments"] or []:
+            for item in (kw["reply_to"] or {}).get("attachments", []):
                 seen[item["filename"]] = Path(item["path"]).read_bytes()
             rig.ctx.inbound.append(kw)
             return {}
@@ -281,7 +281,7 @@ class TestInbound:
         )
         [call] = rig.ctx.inbound
         assert seen == {"cat.png": b"PNG"}
-        assert call["attachments_are_quoted"] is True
+        assert call["attachments"] is None
         assert call["reply_to"]["media"] == ["attachments"]
         assert not list(rig.tmp.glob("in-*"))  # nothing left behind
 
@@ -318,9 +318,10 @@ class TestInbound:
             )
         )
         first, second = rig.ctx.inbound
-        assert first["attachments"] is None and first["attachments_are_quoted"] is False
+        assert first["attachments"] is None
+        assert "attachments" not in first["reply_to"]
         assert [a["filename"] for a in second["attachments"]] == ["mine.png"]
-        assert second["attachments_are_quoted"] is False
+        assert "attachments" not in second["reply_to"]
 
     @pytest.mark.asyncio
     async def test_roles_are_spelled_by_name(self, rig: SimpleNamespace) -> None:

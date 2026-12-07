@@ -72,15 +72,16 @@ async def main(ctx: Context) -> None:
     ctx.protocols.on_request(handle)
     # The engine exists as an endpoint named like it always was, so the active voice engine
     # setting and the voice key (KITTEN_VOICE) of an existing installation keep working.
-    await ctx.endpoints.ensure(
-        ENDPOINT,
-        "",
-        display_label="KittenTTS",
-        protocol="kitten",
-        extra_config={
-            "tts_output_format": "wav",
-            "tts_sample_rate": kitten.SAMPLE_RATE,
-        },
-        subsystem_map={"vox": True},
-    )
+    extra = {"tts_output_format": "wav", "tts_sample_rate": kitten.SAMPLE_RATE}
+    if (await ctx.endpoints.get(ENDPOINT)).get("exists"):
+        await ctx.endpoints.fill(ENDPOINT, extra)
+    else:
+        await ctx.endpoints.add(
+            ENDPOINT,
+            "",
+            display_label="KittenTTS",
+            protocol="kitten",
+            extra_config=extra,
+            subsystem_map={"vox": True},
+        )
     await ctx.stopping.wait()

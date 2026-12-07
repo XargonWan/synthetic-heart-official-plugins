@@ -139,7 +139,6 @@ class FakeCalls:
         user_id: str,
         *,
         kind: str = "audio",
-        announce: bool = True,
         **_: Any,
     ) -> dict[str, Any]:
         self.opened.append({"path": path, "user_id": user_id, "kind": kind})

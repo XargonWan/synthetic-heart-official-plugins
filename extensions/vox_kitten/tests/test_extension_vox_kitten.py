@@ -231,11 +231,12 @@ class FakeCtx:
                 ctx.handler = handler
 
         class Endpoints:
-            async def ensure(
-                self, name: str, base_url: str, **kwargs: Any
-            ) -> dict[str, Any]:
+            async def get(self, name: str) -> dict[str, Any]:
+                return {"exists": False}
+
+            async def add(self, name: str, base_url: str, **kwargs: Any) -> int:
                 ctx.ensured.append((name, base_url, kwargs))
-                return {"created": True}
+                return 1
 
         class Config:
             async def all(self) -> dict[str, Any]:

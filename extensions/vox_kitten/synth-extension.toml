@@ -7,6 +7,13 @@ description = "Local, offline text-to-speech with the KittenTTS models: multi-vo
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.3"
+date = "2026-12-07"
+notes = [
+    "Registers its engine with the Core's new endpoint calls. Nothing changes in how it works.",
+]
+
+[[changelog]]
 version = "0.1.2"
 date = "2026-12-06"
 notes = [

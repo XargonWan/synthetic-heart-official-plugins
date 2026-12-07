@@ -7,6 +7,13 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.5"
+date = "2026-12-07"
+notes = [
+    "A reply to someone's photo, sticker or file now sends that media inside the quoted message, so it is filed under it and dropped if the reply was not for the synth. Calls no longer announce themselves through a flag the Core removed.",
+]
+
+[[changelog]]
 version = "0.2.4"
 date = "2026-12-06"
 notes = [

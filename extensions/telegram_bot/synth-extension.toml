@@ -7,6 +7,13 @@ description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.6"
+date = "2026-12-07"
+notes = [
+    "A reply to someone's photo, sticker or voice note now sends that media inside the quoted message, so it is filed under it and dropped if the reply was not for the synth.",
+]
+
+[[changelog]]
 version = "0.1.5"
 date = "2026-12-06"
 notes = [

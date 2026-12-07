@@ -141,18 +141,18 @@ class Bridge:
                     }
                 )
                 voice = voice or convert.audio_kind(mime, attachment.filename)
-            quoted = False
+            quoted: list[dict[str, Any]] = []
             if not attachments and replied is not None:
                 # A reply to someone's picture or file: the reply is about that media, so it
-                # travels with the reply (the Core files what it sees in it under the quoted
-                # message, and drops it if the reply was not for the synth).
+                # travels with the quoted message (the Core files what it sees in it under
+                # that message, and drops it if the reply was not for the synth).
                 for attachment in getattr(replied, "attachments", None) or []:
                     if attachment.size > convert.MAX_QUOTED_DOWNLOAD:
                         continue
                     target = self.ctx.inbox_path(attachment.filename)
                     target.write_bytes(await attachment.read())
                     files.append(target)
-                    attachments.append(
+                    quoted.append(
                         {
                             "path": str(target),
                             "filename": attachment.filename,
@@ -160,7 +160,6 @@ class Bridge:
                             or "application/octet-stream",
                         }
                     )
-                    quoted = True
             notes: list[str] = []
             for sticker in getattr(message, "stickers", []):
                 kind = str(
@@ -180,6 +179,11 @@ class Bridge:
                 )
             if notes:
                 content = "\n".join(part for part in (content, *notes) if part)
+            if attachments:
+                quoted = []  # a sticker sent with the reply is the message's own media
+            reply_block = self._reply_block(replied)
+            if quoted and reply_block is not None:
+                reply_block = {**reply_block, "attachments": quoted}
             author = message.author
             await self.ctx.interfaces.inbound(
                 convert.INTERFACE_ID,
@@ -194,7 +198,7 @@ class Bridge:
                 thread_id=None if thread_id is None else str(thread_id),
                 chat_type="private" if guild is None else "group",
                 chat_title=getattr(channel, "name", None),
-                reply_to=self._reply_block(replied),
+                reply_to=reply_block,
                 is_explicit_trigger=convert.is_explicit(
                     direct=guild is None,
                     mentioned=mentioned,
@@ -204,7 +208,6 @@ class Bridge:
                 skip_mention_check=voice,
                 timestamp=message.created_at.isoformat(),
                 attachments=attachments or None,
-                attachments_are_quoted=quoted,
             )
             self.ctx.stats.incr("inbound")
         finally:

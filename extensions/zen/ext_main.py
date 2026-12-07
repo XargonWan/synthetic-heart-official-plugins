@@ -26,29 +26,37 @@ from synth_sdk.runtime import Context, PermissionDenied
 
 
 async def main(ctx: Context) -> None:
-    base_url = str(await ctx.config.get("ZEN_BASE_URL") or convert.DEFAULT_BASE_URL)
-    current = await ctx.endpoints.get(convert.ENDPOINT_NAME)
-    stale = bool(current.get("exists")) and convert.is_stale(
-        str(current.get("base_url"))
-    )
+    name = convert.ENDPOINT_NAME
     try:
-        done = await ctx.endpoints.ensure(
-            convert.ENDPOINT_NAME,
-            base_url,
-            display_label=convert.LABEL,
-            extra_config=convert.EXTRA_CONFIG,
-            subsystem_map=convert.SUBSYSTEMS,
-            only_if_no_cortex=True,
-            update_base_url=stale,
-        )
+        current = await ctx.endpoints.get(name)
+        if not current.get("exists"):
+            if await ctx.endpoints.has_cortex():
+                ctx.log.info(
+                    "other endpoints are configured: not adding Zen behind them"
+                )
+            else:
+                base_url = str(
+                    await ctx.config.get("ZEN_BASE_URL") or convert.DEFAULT_BASE_URL
+                )
+                await ctx.endpoints.add(
+                    name,
+                    base_url,
+                    display_label=convert.LABEL,
+                    extra_config=convert.EXTRA_CONFIG,
+                    subsystem_map=convert.SUBSYSTEMS,
+                )
+                ctx.log.info(f"registered the {name} endpoint")
+        elif current.get("has_key"):
+            # The operator keyed the endpoint themselves: it is theirs now.
+            ctx.log.warning(f"leaving the {name} endpoint alone: it holds an API key")
+        else:
+            await ctx.endpoints.fill(name, convert.EXTRA_CONFIG)
+            if convert.is_stale(str(current.get("base_url"))):
+                base_url = str(
+                    await ctx.config.get("ZEN_BASE_URL") or convert.DEFAULT_BASE_URL
+                )
+                if await ctx.endpoints.repoint(name, base_url):
+                    ctx.log.info(f"corrected a stale base URL for {name}")
     except PermissionDenied as exc:
-        # The operator keyed the endpoint themselves: it is theirs now.
         ctx.log.warning(f"leaving the endpoint alone: {exc}")
-        done = {}
-    if done.get("created"):
-        ctx.log.info(f"registered the {convert.ENDPOINT_NAME} endpoint")
-    elif done.get("base_url_changed"):
-        ctx.log.info(f"corrected a stale base URL for {convert.ENDPOINT_NAME}")
-    elif done.get("skipped"):
-        ctx.log.info("other endpoints are configured: not adding Zen behind them")
     await ctx.stopping.wait()

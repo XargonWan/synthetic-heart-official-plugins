@@ -2,8 +2,8 @@
 
 Exposes the SyntH as one model on ``/v1/models``, ``/v1/chat/completions`` and
 ``/v1/completions`` (plain JSON or standard SSE). Every request is a turn through the
-Core's message chain: the extension hands the question to ``interfaces.inbound`` with
-``wait_reply`` and answers the HTTP request with the text that comes back. A turn the
+Core's message chain: the extension hands the question to ``interfaces.request`` and
+answers the HTTP request with the text that comes back. A turn the
 agent lane runs detached answers later through a normal outbound delivery, which this
 module matches to the request that is waiting for it. Imports nothing from the Core.
 """
@@ -256,7 +256,7 @@ class Server:
         delivery: asyncio.Future[str] = loop.create_future()
         self.waiting[chat_id] = delivery
         try:
-            result = await self.ctx.interfaces.inbound(
+            result = await self.ctx.interfaces.request(
                 convert.INTERFACE_ID,
                 path,
                 text=question,
@@ -265,8 +265,6 @@ class Server:
                 chat_id=chat_id,
                 chat_type="private",
                 chat_title="OpenAI API",
-                skip_mention_check=True,
-                wait_reply=True,
                 history=history or None,
                 reply_timeout=self.timeout,
             )
