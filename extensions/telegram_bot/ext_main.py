@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 from pathlib import Path
 from typing import Any
 
 import convert
-from telegram import Bot
+from telegram import Bot, InputFile
 from telegram.error import (
     BadRequest,
     Forbidden,
@@ -326,6 +327,37 @@ class Bridge:
             return False
         return True
 
+    async def set_avatar(
+        self, interface_id: str, image: bytes | None, version: str | None, force: bool
+    ) -> bool:
+        """Set (``None``: remove) the bot's profile photo to the synth avatar.
+
+        python-telegram-bot 22.6 predates ``setMyProfilePhoto`` /
+        ``removeMyProfilePhoto`` (Bot API 9.4), so they go through
+        ``do_api_request``. A Bot API server without them answers "not found" and
+        this reports not applied; the picture can still be set through @BotFather.
+        """
+        if not await self.ctx.config.get("TELEGRAM_USE_SYNTH_AVATAR"):
+            return False
+        try:
+            if image is None:
+                await self.bot.do_api_request("removeMyProfilePhoto")
+            else:
+                await self.bot.do_api_request(
+                    "setMyProfilePhoto",
+                    api_kwargs={
+                        "photo": json.dumps(
+                            {"type": "static", "photo": "attach://avatar"}
+                        ),
+                        "avatar": InputFile(image, filename="avatar.png"),
+                    },
+                )
+        except TelegramError as exc:
+            self.ctx.log.warning(f"avatar not applied: {type(exc).__name__}: {exc}")
+            return False
+        self.ctx.log.info("synth avatar applied to the bot")
+        return True
+
     # ----------------------------------------------------------------- names
 
     async def resolve_names(
@@ -402,6 +434,7 @@ async def main(ctx: Context) -> None:
     ctx.interfaces.on_resolve_names(bridge.resolve_names)
     ctx.interfaces.on_activity(bridge.activity)
     ctx.interfaces.on_reaction(bridge.react)
+    ctx.interfaces.on_set_avatar(bridge.set_avatar)
     await ctx.interfaces.register(
         convert.INTERFACE_ID,
         display_name="Telegram Bot",
@@ -410,7 +443,14 @@ async def main(ctx: Context) -> None:
         path_hint="telegram_bot/<chat_id>[/<thread_id>]",
         description="Telegram bot. Paths: telegram_bot/<chat_id> or telegram_bot/<chat_id>/<topic_id>.",
         resolve_names=True,
-        capabilities=["send_file", "send_audio", "send_voice", "activity", "reaction"],
+        capabilities=[
+            "send_file",
+            "send_audio",
+            "send_voice",
+            "activity",
+            "reaction",
+            "avatar",
+        ],
     )
     ctx.log.info(f"connected as @{me.username}")
     task = asyncio.ensure_future(poll(bridge, ctx, timeout))

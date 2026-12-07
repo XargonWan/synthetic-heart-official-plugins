@@ -7,6 +7,13 @@ description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.0"
+date = "2026-12-07"
+notes = [
+    "The synth avatar is set as the bot's profile picture again (switch it off with TELEGRAM_USE_SYNTH_AVATAR).",
+]
+
+[[changelog]]
 version = "0.1.9"
 date = "2026-12-07"
 notes = [
@@ -112,6 +119,13 @@ type = "string"
 label = "Bot API server"
 description = "Base URL of the Bot API server (change it only for a local Bot API server)."
 default = "https://api.telegram.org"
+
+[config.TELEGRAM_USE_SYNTH_AVATAR]
+safety = "safe"
+type = "bool"
+label = "Use the synth avatar"
+description = "Set the synth avatar as the bot's profile picture."
+default = true
 
 [config.POLL_TIMEOUT]
 restart = true

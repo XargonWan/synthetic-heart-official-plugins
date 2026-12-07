@@ -875,6 +875,39 @@ class TestReaction:
         assert '"reaction"' in source and "on_reaction(bridge.react)" in source
 
 
+class TestAvatar:
+    PNG = b"\x89PNG\r\n\x1a\n" + b"avatar-bytes"
+
+    @pytest.mark.asyncio
+    async def test_the_synth_avatar_becomes_the_bots_profile_photo(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        remote = await start(rig, ptb_lib, telegram, TELEGRAM_USE_SYNTH_AVATAR=True)
+        assert remote.uses_synth_avatar() is True
+        assert await remote.set_avatar(self.PNG, "image/png", "v2") is True
+        (call,) = telegram.sent("setMyProfilePhoto")
+        assert call.params["photo"] == {"type": "static", "photo": "attach://avatar"}
+        assert call.files["avatar"] == self.PNG
+        assert await remote.set_avatar(None) is True
+        assert len(telegram.sent("removeMyProfilePhoto")) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_of_the_bot_api_says_no_and_does_not_raise(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        remote = await start(rig, ptb_lib, telegram, TELEGRAM_USE_SYNTH_AVATAR=True)
+        telegram.fail("setMyProfilePhoto", "Not Found", code=404)
+        assert await remote.set_avatar(self.PNG, "image/png", "v3") is False
+
+    @pytest.mark.asyncio
+    async def test_the_avatar_can_be_turned_off(
+        self, rig: Rig, ptb_lib: Path, telegram: FakeTelegram
+    ) -> None:
+        remote = await start(rig, ptb_lib, telegram, TELEGRAM_USE_SYNTH_AVATAR=False)
+        assert await remote.set_avatar(self.PNG, "image/png", "v2") is False
+        assert telegram.sent("setMyProfilePhoto") == []
+
+
 def test_the_bot_takes_speech_as_a_voice_note() -> None:
     manifest = load_manifest(SOURCE / "synth-extension.toml")
     (interface,) = manifest.provides.interfaces
