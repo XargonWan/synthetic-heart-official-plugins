@@ -26,7 +26,7 @@ def test_a_skin_extension_has_no_process_and_vrm_skins(ext: str) -> None:
     assert manifest.permissions.capabilities == ()
     assert manifest.provides.skins
     for provided in manifest.provides.skins:
-        assert provided.type == "vrm"
+        assert provided.renderers == ("vrm",)
         folder = base / provided.path
         assert any(folder.glob("*.vrm")), "the skin needs its model"
         assert json.loads((folder / "persona.json").read_text(encoding="utf-8"))["name"]

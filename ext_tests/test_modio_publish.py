@@ -222,7 +222,7 @@ class TestThePlan:
         package = build_zip(tmp_path)
         plan = pm.plan_for(package, self.live(package, tags=[{"name": "generic"}]), GAME_TAGS)
         assert any(a.startswith("tags") for a in plan.actions)
-        skin = build_zip(tmp_path, "acme/skin", body='[[provides.skins]]\nname = "S"\ntype = "vrm"\npath = "skin"\n')
+        skin = build_zip(tmp_path, "acme/skin", body='[[provides.skins]]\nname = "S"\nrenderers = ["vrm"]\npath = "skin"\n')
         planned = pm.plan_for(skin, None, GAME_TAGS - {"skin"})
         assert planned.skipped_tags == ["skin"] and "skin" not in planned.tags
 
