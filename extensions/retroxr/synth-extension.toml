@@ -11,6 +11,7 @@ experimental = true
 version = "0.1.1"
 date = "2026-12-08"
 notes = [
+    "It needs the VRM avatar renderer (official/vrm_renderer): the avatar's 3D view is an extension now, and RetroXR is installed with it.",
     "RetroXR has its own icon (the RetroXR game icon) in the store and in the Installed list.",
     "Her voice is heard in the room again: it needs SyntH Core 0.1 or later with the fix that serves an extension's clip to the clients (the clip was announced at an address that did not exist, so the mod downloaded nothing).",
 ]
@@ -29,6 +30,10 @@ core_api = ">=0.1,<1"
 [entry]
 module = "ext_main"
 function = "main"
+
+[[requires.extensions]]
+id = "official/vrm_renderer"
+version = ">=0.1"
 
 [provides]
 
