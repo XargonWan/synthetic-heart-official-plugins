@@ -308,6 +308,21 @@ def read_dist(dist: Path, only: set[str] | None = None) -> list[Package]:
 # ------------------------------------------------------------------- the logo
 
 
+def logo_filename(package: Package) -> str:
+    """The file name the logo is uploaded under: it carries a fingerprint of the picture it
+    is made from, so mod.io's own record of the name (``logo.filename``) tells whether the
+    page shows this picture. A new icon changes the name, and the logo is sent again even
+    when the version has not changed."""
+    source = package.preview or (package.pictures[0] if package.pictures else None)
+    if source is not None:
+        basis = source
+    elif package.icon is not None:
+        basis = package.icon[0].encode() + package.icon[1]
+    else:
+        basis = b"placeholder:" + package.id.encode()
+    return f"logo-{hashlib.sha256(basis).hexdigest()[:10]}.png"
+
+
 def logo_of(package: Package) -> bytes:
     """A 16:9 PNG for the mod page: the skin's picture, else the first screenshot, else the
     icon, centred on the SyntH dark background."""
@@ -488,19 +503,25 @@ class Modio:
         """Close a mod profile (mod.io keeps it; it can be removed for good on the website)."""
         self.request("DELETE", f"/games/{self.game}/mods/{mod_id}")
 
-    def create_mod(self, fields: list[tuple[str, str]], logo: bytes) -> dict[str, Any]:
+    def create_mod(
+        self, fields: list[tuple[str, str]], logo: bytes, logo_name: str = "logo.png"
+    ) -> dict[str, Any]:
         return self.request(
-            "POST", f"/games/{self.game}/mods", data=form(fields), files={"logo": ("logo.png", logo, "image/png")}
+            "POST", f"/games/{self.game}/mods", data=form(fields), files={"logo": (logo_name, logo, "image/png")}
         )
 
     def edit_mod(
-        self, mod_id: int, fields: list[tuple[str, str]], logo: bytes | None = None
+        self,
+        mod_id: int,
+        fields: list[tuple[str, str]],
+        logo: bytes | None = None,
+        logo_name: str = "logo.png",
     ) -> dict[str, Any]:
         # Edit Mod only takes multipart/form-data (it answers 415 to a urlencoded form), even
         # with no file in it: a (None, value) part is a plain field in a multipart body.
         parts: list[tuple[str, Any]] = [(key, (None, value)) for key, value in fields]
         if logo is not None:  # the logo is rewritten with the profile: a new icon reaches the page
-            parts.append(("logo", ("logo.png", logo, "image/png")))
+            parts.append(("logo", (logo_name, logo, "image/png")))
         return self.request("POST", f"/games/{self.game}/mods/{mod_id}", files=parts)
 
     def add_media(self, mod_id: int, pictures: tuple[bytes, ...]) -> None:
@@ -580,6 +601,10 @@ def plan_for(package: Package, existing: dict[str, Any] | None, game_tags: set[s
                 f"WARNING: version {package.version} is live with other source: bump the version "
                 "(add a [[changelog]] entry) to publish a change"
             )
+    if (existing.get("logo") or {}).get("filename") != logo_filename(package):
+        # The page shows another picture than the package's (an icon added later, or a new
+        # one): the logo is sent again, whatever the version.
+        plan.actions.append("update the logo")
     have_tags = sorted(t["name"] for t in existing.get("tags") or [])
     if sorted(plan.tags) != have_tags and plan.tags:
         plan.actions.append(f"tags {have_tags} -> {sorted(plan.tags)}")
@@ -634,13 +659,15 @@ def apply(plan: Plan, api: Modio) -> None:
 
         def create(fields: list[tuple[str, str]]) -> dict[str, Any]:
             try:
-                return api.create_mod(fields, logo)
+                return api.create_mod(fields, logo, logo_filename(package))
             except ModioError as exc:
                 if "metadatakvp" not in str(exc):
                     raise
                 print(f"  mod.io refused {KVP_FIELD}; trying {KVP_FIELD_ALTERNATIVE}, the other name its docs give")
                 return api.create_mod(
-                    [(KVP_FIELD_ALTERNATIVE if k == KVP_FIELD else k, v) for k, v in fields], logo
+                    [(KVP_FIELD_ALTERNATIVE if k == KVP_FIELD else k, v) for k, v in fields],
+                    logo,
+                    logo_filename(package),
                 )
 
         mod = send_profile(package, plan.tags, creating=True, send=create)
@@ -660,7 +687,7 @@ def apply(plan: Plan, api: Modio) -> None:
     if plan.mod is not None and any(a.startswith(("update", "tags")) for a in plan.actions):
         logo = logo_of(package)
         send_profile(
-            package, plan.tags, creating=False, send=lambda fields: api.edit_mod(mod["id"], fields, logo)
+            package, plan.tags, creating=False, send=lambda fields: api.edit_mod(mod["id"], fields, logo, logo_filename(package))
         )
         print("  profile updated")
 

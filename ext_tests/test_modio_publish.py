@@ -169,10 +169,20 @@ class TestThePlan:
         mod = {
             "id": 7, "name": package.manifest["extension"]["name"],
             "tags": [{"name": "interface"}],
+            "logo": {"filename": pm.logo_filename(package)},
             "modfile": {"id": 70, "version": package.version, "metadata_blob": pm.modfile_blob(package)},
         }
         mod.update(over)
         return mod
+
+    def test_a_logo_that_is_not_the_packages_picture_is_sent_again_with_no_new_version(
+        self, tmp_path: Path
+    ) -> None:
+        package = build_zip(tmp_path)
+        stale = self.live(package, logo={"filename": "logo.png"})
+        assert pm.plan_for(package, stale, GAME_TAGS).actions == ["update the logo"]
+        assert pm.plan_for(package, self.live(package, logo=None), GAME_TAGS).actions == ["update the logo"]
+        assert pm.plan_for(package, self.live(package), GAME_TAGS).actions == []
 
     def test_a_new_extension_is_created_and_uploaded(self, tmp_path: Path) -> None:
         plan = pm.plan_for(build_zip(tmp_path), None, GAME_TAGS)
@@ -404,6 +414,15 @@ class TestTheCalls:
         pm.apply(pm.plan_for(new, api.find_mod("acme-hello"), api.tag_options()), api)
         edit = [r for r in fake.requests if r.url.path == "/v1/games/14888/mods/7"][0]
         assert b'name="logo"' in edit.content
+
+    def test_a_stale_logo_is_uploaded_under_the_pictures_fingerprint(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)
+        fake = FakeModio({"acme-hello": TestThePlan().live(package, logo={"filename": "logo.png"})})
+        api = fake.api()
+        pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+        edit = [r for r in fake.requests if r.url.path == "/v1/games/14888/mods/7"][0]
+        assert pm.logo_filename(package).encode() in edit.content
+        assert not any(r.url.path.endswith("/modfiles") for r in fake.requests)  # no new file
 
     def test_a_refusal_that_is_mod_ios_own_is_not_sent_again(self, tmp_path: Path) -> None:
         package = build_zip(tmp_path)
