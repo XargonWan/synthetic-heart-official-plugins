@@ -46,6 +46,7 @@ import sys
 import time
 import tomllib
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -209,8 +210,11 @@ def summary_of(package: Package) -> str:
     return text if len(text) <= SUMMARY_MAX else text[: SUMMARY_MAX - 1].rstrip() + "…"
 
 
-def description_of(package: Package) -> str:
-    """The mod page: what it is, how to install it, what it may do, then its setup guide."""
+def description_of(package: Package, *, guide: bool = True) -> str:
+    """The mod page: what it is, how to install it, what it may do, then its setup guide.
+
+    ``guide=False`` leaves the guide out (the firewall in front of mod.io refuses some pages:
+    shell commands and server settings in a guide look like an attack to it)."""
     ext = package.manifest["extension"]
     capabilities = (package.manifest.get("permissions") or {}).get("capabilities") or []
     network = (package.manifest.get("permissions") or {}).get("network") or []
@@ -239,8 +243,10 @@ def description_of(package: Package) -> str:
         parts.append(
             "<p>It may reach: " + ", ".join(f"<code>{esc(n)}</code>" for n in network) + ".</p>"
         )
-    if package.guide.strip():
+    if package.guide.strip() and guide:
         parts.append("<hr>" + guide_html(package.guide))
+    elif package.guide.strip():
+        parts.append("<p>The setup guide is on the extension's page in SyntH (Plugins &gt; Installed).</p>")
     parts.append(f'<p><small>By publishing here you agree to the <a href="{TERMS_URL}">mod.io terms</a>.</small></p>')
     return "".join(parts)[:DESCRIPTION_MAX]
 
@@ -580,12 +586,14 @@ def plan_for(package: Package, existing: dict[str, Any] | None, game_tags: set[s
     return plan
 
 
-def profile_fields(package: Package, tags: list[str], *, creating: bool) -> list[tuple[str, str]]:
+def profile_fields(
+    package: Package, tags: list[str], *, creating: bool, guide: bool = True
+) -> list[tuple[str, str]]:
     ext = package.manifest["extension"]
     fields = [
         ("name", str(ext["name"])[:NAME_MAX]),
         ("summary", summary_of(package)),
-        ("description", description_of(package)),
+        ("description", description_of(package, guide=guide)),
     ]
     fields += [("tags[]", t) for t in tags]
     if creating:
@@ -597,20 +605,41 @@ def profile_fields(package: Package, tags: list[str], *, creating: bool) -> list
     return fields
 
 
+def send_profile(
+    package: Package,
+    tags: list[str],
+    *,
+    creating: bool,
+    send: Callable[[list[tuple[str, str]]], dict[str, Any]],
+) -> dict[str, Any]:
+    """Send the profile; if the firewall refuses the page, send it again without the guide."""
+    try:
+        return send(profile_fields(package, tags, creating=creating))
+    except ModioError as exc:
+        if not exc.blocked:
+            raise
+        print("  the firewall in front of mod.io refused the page (403, an HTML page); sending it without the guide")
+        return send(profile_fields(package, tags, creating=creating, guide=False))
+
+
 def apply(plan: Plan, api: Modio) -> None:
     package = plan.package
     mod = plan.mod
     if mod is None:
-        fields, logo = profile_fields(package, plan.tags, creating=True), logo_of(package)
-        try:
-            mod = api.create_mod(fields, logo)
-        except ModioError as exc:
-            if "metadatakvp" not in str(exc):
-                raise
-            print(f"  mod.io refused {KVP_FIELD}; trying {KVP_FIELD_ALTERNATIVE}, the other name its docs give")
-            mod = api.create_mod(
-                [(KVP_FIELD_ALTERNATIVE if k == KVP_FIELD else k, v) for k, v in fields], logo
-            )
+        logo = logo_of(package)
+
+        def create(fields: list[tuple[str, str]]) -> dict[str, Any]:
+            try:
+                return api.create_mod(fields, logo)
+            except ModioError as exc:
+                if "metadatakvp" not in str(exc):
+                    raise
+                print(f"  mod.io refused {KVP_FIELD}; trying {KVP_FIELD_ALTERNATIVE}, the other name its docs give")
+                return api.create_mod(
+                    [(KVP_FIELD_ALTERNATIVE if k == KVP_FIELD else k, v) for k, v in fields], logo
+                )
+
+        mod = send_profile(package, plan.tags, creating=True, send=create)
         if mod.get("name_id") != plan.name_id:
             # The address was taken: mod.io made another (official-zen1). Do not leave it.
             api.delete_mod(mod["id"])
@@ -625,7 +654,7 @@ def apply(plan: Plan, api: Modio) -> None:
         api.add_file(mod["id"], package, changelog_text(package))
         print(f"  uploaded {package.path.name} as {package.version}")
     if plan.mod is not None and any(a.startswith(("update", "tags")) for a in plan.actions):
-        api.edit_mod(mod["id"], profile_fields(package, plan.tags, creating=False))
+        send_profile(package, plan.tags, creating=False, send=lambda fields: api.edit_mod(mod["id"], fields))
         print("  profile updated")
 
 

@@ -365,6 +365,27 @@ class TestTheCalls:
         inner = zipfile.ZipFile(io.BytesIO(pm.wrapped(package))).read(package.path.name)
         assert inner == package.path.read_bytes()  # the package is in it, byte for byte
 
+    def test_a_page_the_firewall_refuses_is_sent_again_without_the_guide(self, tmp_path: Path) -> None:
+        package = build_zip(tmp_path)  # its guide says "Set it up."
+        page = "<html><head><title>Attention Required! | Cloudflare</title></head><body>blocked</body></html>"
+        fake = FakeModio()
+        handle = fake.handle
+
+        def firewall(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/mods") and request.method == "POST" and b"Set it up." in request.content:
+                fake.requests.append(request)
+                return httpx.Response(403, text=page)
+            return handle(request)
+
+        fake.client = httpx.Client(transport=httpx.MockTransport(firewall))
+        api = fake.api()
+        pm.apply(pm.plan_for(package, api.find_mod("acme-hello"), api.tag_options()), api)
+        creates = [r for r in fake.requests if r.method == "POST" and r.url.path == "/v1/games/14888/mods"]
+        assert len(creates) == 2
+        assert b"Set it up." in creates[0].content and b"Set it up." not in creates[1].content
+        assert b"setup guide is on the extension" in creates[1].content
+        assert any(r.url.path.endswith("/mods/99/files") for r in fake.requests)  # and it went on to the file
+
     def test_a_refusal_that_is_mod_ios_own_is_not_sent_again(self, tmp_path: Path) -> None:
         package = build_zip(tmp_path)
         fake = FakeModio()
