@@ -8,6 +8,14 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-08"
+notes = [
+    "Fixed: the extension failed to start (exit code 1) because it imports aiohttp without asking for it; the library is now declared and installed with the extension.",
+    "Her skin is Rei's (minecraftskins.com/skin/24229347/rei) unless another is set.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-12-07"
 notes = [
@@ -41,6 +49,10 @@ capabilities = ["movement", "chat", "perception", "interaction", "local"]
 name = "node"
 version = ">=22,<23"
 lockfile = "bridge/package-lock.json"
+
+[python]
+# The connector and the bridge client talk to the Mineflayer bridge over HTTP.
+requirements = ["aiohttp>=3.9"]
 
 [permissions]
 capabilities = [
@@ -120,8 +132,8 @@ default = "{}"
 safety = "unsafe"
 type = "string"
 label = "Skin URL"
-description = "A web address of a skin PNG she wears in the world (applied with the skin command of the server)."
-default = ""
+description = "A web address of the skin she wears in the world (applied with the skin command of the server). Skin plugins fetch a direct link to the PNG file: if the skin does not appear, use that instead of the skin's page."
+default = "https://www.minecraftskins.com/skin/24229347/rei/"
 
 [config.MINECRAFT_SKIN_MODEL]
 safety = "safe"
