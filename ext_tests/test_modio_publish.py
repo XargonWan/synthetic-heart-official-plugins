@@ -386,6 +386,25 @@ class TestTheCalls:
         assert b"setup guide is on the extension" in creates[1].content
         assert any(r.url.path.endswith("/mods/99/files") for r in fake.requests)  # and it went on to the file
 
+    def test_a_webp_icon_is_the_logo_not_a_placeholder(self, tmp_path: Path) -> None:
+        from PIL import Image
+
+        raw = io.BytesIO()
+        Image.new("RGB", (64, 64), (250, 10, 10)).save(raw, "WEBP")
+        package = build_zip(tmp_path, extra={"icon.webp": raw.getvalue()})
+        assert package.icon is not None and package.icon[0] == "icon.webp"
+        logo = Image.open(io.BytesIO(pm.logo_of(package))).convert("RGB")
+        red, green, blue = logo.getpixel((logo.width // 2, logo.height // 2))  # webp is lossy
+        assert red > 200 and green < 60 and blue < 60
+
+    def test_an_update_sends_the_logo_with_the_profile(self, tmp_path: Path) -> None:
+        old, new = build_zip(tmp_path, version="1.0.0"), build_zip(tmp_path, version="1.1.0")
+        fake = FakeModio({"acme-hello": TestThePlan().live(old)})
+        api = fake.api()
+        pm.apply(pm.plan_for(new, api.find_mod("acme-hello"), api.tag_options()), api)
+        edit = [r for r in fake.requests if r.url.path == "/v1/games/14888/mods/7"][0]
+        assert b'name="logo"' in edit.content
+
     def test_a_refusal_that_is_mod_ios_own_is_not_sent_again(self, tmp_path: Path) -> None:
         package = build_zip(tmp_path)
         fake = FakeModio()

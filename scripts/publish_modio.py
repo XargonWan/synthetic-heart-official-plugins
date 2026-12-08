@@ -266,7 +266,7 @@ def read_package(path: Path, entry: dict[str, Any]) -> Package:
         names = z.namelist()
         manifest = tomllib.loads(z.read("synth-extension.toml").decode("utf-8"))
         guide = z.read("guide.md").decode("utf-8", "replace") if "guide.md" in names else ""
-        icon_name = next((n for n in ("icon.png", "icon.svg") if n in names), "")
+        icon_name = next((n for n in ("icon.png", "icon.webp", "icon.svg") if n in names), "")
         pictures = tuple(
             z.read(n)
             for n in sorted(names)
@@ -493,10 +493,14 @@ class Modio:
             "POST", f"/games/{self.game}/mods", data=form(fields), files={"logo": ("logo.png", logo, "image/png")}
         )
 
-    def edit_mod(self, mod_id: int, fields: list[tuple[str, str]]) -> dict[str, Any]:
+    def edit_mod(
+        self, mod_id: int, fields: list[tuple[str, str]], logo: bytes | None = None
+    ) -> dict[str, Any]:
         # Edit Mod only takes multipart/form-data (it answers 415 to a urlencoded form), even
         # with no file in it: a (None, value) part is a plain field in a multipart body.
-        parts = [(key, (None, value)) for key, value in fields]
+        parts: list[tuple[str, Any]] = [(key, (None, value)) for key, value in fields]
+        if logo is not None:  # the logo is rewritten with the profile: a new icon reaches the page
+            parts.append(("logo", ("logo.png", logo, "image/png")))
         return self.request("POST", f"/games/{self.game}/mods/{mod_id}", files=parts)
 
     def add_media(self, mod_id: int, pictures: tuple[bytes, ...]) -> None:
@@ -654,7 +658,10 @@ def apply(plan: Plan, api: Modio) -> None:
         api.add_file(mod["id"], package, changelog_text(package))
         print(f"  uploaded {package.path.name} as {package.version}")
     if plan.mod is not None and any(a.startswith(("update", "tags")) for a in plan.actions):
-        send_profile(package, plan.tags, creating=False, send=lambda fields: api.edit_mod(mod["id"], fields))
+        logo = logo_of(package)
+        send_profile(
+            package, plan.tags, creating=False, send=lambda fields: api.edit_mod(mod["id"], fields, logo)
+        )
         print("  profile updated")
 
 
