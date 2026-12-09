@@ -145,6 +145,11 @@ class Ctx:
         self.provided: list[str] = []
         self.provider_args: list[dict[str, Any]] = []
         self.calls = SimpleNamespace(provider=self._provider)
+        self.commands_registered: list[dict[str, Any]] = []
+        self.commands = SimpleNamespace(register=self._register_command)
+
+    async def _register_command(self, name: str, handler: Any, **kw: Any) -> None:
+        self.commands_registered.append({"name": name, "handler": handler, **kw})
 
     async def _get(self, key: str) -> Any:
         return self.config_values.get(key)
@@ -717,6 +722,76 @@ class TestOutbound:
         assert await rig.bridge.resolve_names("discord_bot", "999", None) == {
             "chat_name": "999"
         }
+
+
+class TestLeaveCommand:
+    """``/leave`` is a command the Core answers (operator only); the extension does the leaving."""
+
+    def voice(self, rig: SimpleNamespace, *guilds: tuple[int, str, str]) -> list[int]:
+        rig.client.voice_clients = [
+            SimpleNamespace(
+                guild=SimpleNamespace(id=number, name=name),
+                channel=SimpleNamespace(name=channel),
+            )
+            for number, name, channel in guilds
+        ]
+        left: list[int] = []
+
+        async def leave(guild_id: int | str) -> dict[str, str]:
+            left.append(int(guild_id))
+            return {"status": "success", "message": "ok"}
+
+        rig.bridge.voice.leave = leave
+        return left
+
+    @pytest.mark.asyncio
+    async def test_it_is_announced_to_the_core_and_no_longer_read_from_chat(
+        self, rig: SimpleNamespace
+    ) -> None:
+        await rig.bridge.on_ready()
+        [command] = rig.ctx.commands_registered
+        assert command["name"] == "leave" and command["usage"].startswith("/leave")
+        left = self.voice(rig, (11, "Home", "Lounge"))
+        # Typed in a channel, "/leave" is an ordinary command for the Core to answer.
+        await rig.bridge.on_message(
+            Message(300, ALICE, "/leave", Channel(22, "general", GUILD), GUILD)
+        )
+        assert rig.ctx.inbound[0]["text"] == "/leave" and left == []
+
+    @pytest.mark.asyncio
+    async def test_the_only_voice_channel_is_left(self, rig: SimpleNamespace) -> None:
+        left = self.voice(rig, (11, "Home", "Lounge"))
+        assert await rig.bridge._leave_command() == "👋 Left voice channel."
+        assert left == [11]
+
+    @pytest.mark.asyncio
+    async def test_from_a_server_chat_that_servers_channel_is_left(
+        self, rig: SimpleNamespace
+    ) -> None:
+        left = self.voice(rig, (11, "Home", "Lounge"), (12, "Work", "Desk"))
+        reply = await rig.bridge._leave_command(interface_path="discord_bot/12/99")
+        assert reply == "👋 Left voice channel." and left == [12]
+
+    @pytest.mark.asyncio
+    async def test_with_several_and_no_hint_it_lists_them(
+        self, rig: SimpleNamespace
+    ) -> None:
+        left = self.voice(rig, (11, "Home", "Lounge"), (12, "Work", "Desk"))
+        reply = await rig.bridge._leave_command(interface_path="discord_bot/7")
+        assert "several voice channels" in reply and "id 12" in reply and left == []
+
+    @pytest.mark.asyncio
+    async def test_a_target_by_id_or_channel_name(self, rig: SimpleNamespace) -> None:
+        left = self.voice(rig, (11, "Home", "Lounge"), (12, "Work", "Desk"))
+        assert "Left voice channel in Work" in await rig.bridge._leave_command("desk")
+        assert "Left voice channel in Home" in await rig.bridge._leave_command("11")
+        assert left == [12, 11]
+        assert "not in a voice channel matching" in await rig.bridge._leave_command("x")
+
+    @pytest.mark.asyncio
+    async def test_when_it_is_in_none(self, rig: SimpleNamespace) -> None:
+        self.voice(rig)
+        assert "not in any voice" in await rig.bridge._leave_command()
 
 
 class TestLifecycle:

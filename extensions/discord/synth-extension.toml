@@ -7,6 +7,13 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.9"
+date = "2026-12-09"
+notes = [
+    "``/leave`` is now a command the Core answers (it is announced in ``/help``): only the operator can run it, and from a server channel it leaves that server's voice channel. Before, the extension answered it itself, for anyone who typed it in a channel. Needs a Core with the ``commands.register`` API.",
+]
+
+[[changelog]]
 version = "0.2.8"
 date = "2026-12-07"
 notes = [
@@ -93,7 +100,7 @@ voice_format = "ogg_opus"         # a Discord voice message is Ogg/Opus
 actions = ["join_voice_discord", "leave_voice_discord"]
 
 [permissions]
-capabilities = ["log", "config", "stats", "interfaces.register", "interfaces.inbound", "avatar", "calls"]
+capabilities = ["log", "config", "stats", "interfaces.register", "interfaces.inbound", "avatar", "calls", "commands.register"]
 network = ["discord.com:443", "*.discord.gg:443", "*.discordapp.com:443", "*.discordapp.net:443"]
 
 [python]

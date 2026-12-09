@@ -128,9 +128,6 @@ class Bridge:
             str(message.author.id),
             None if voice_channel is None else str(voice_channel.id),
         )
-        if content.split(maxsplit=1)[:1] == ["/leave"]:
-            await self._leave_command(message, content)
-            return
         replied = await self._replied_message(message)
         replied_to_bot = replied is not None and replied.author.id == me.id
         files: list[Path] = []
@@ -504,18 +501,17 @@ class Bridge:
             return await self.voice.leave(guild_id)
         return {"status": "failed", "message": f"unknown action {name}"}
 
-    async def _leave_command(self, message: discord.Message, content: str) -> None:
-        """``/leave [server id or channel name]``: Discord's own, needing the server."""
-        channel = message.channel
-        if message.guild is None:
-            await channel.send("❌ Not in a server.")
-            return
+    async def _leave_command(self, *args: str, interface_path: str = "") -> str:
+        """``/leave [server id or channel name]``: leave a voice channel.
+
+        The Core answers ``/leave`` like any command, for the operator only, and hands over the
+        chat it was typed in: from a server channel, that server's voice channel is the one left.
+        """
         links = [
             (vc.guild, getattr(vc.channel, "name", None))
             for vc in getattr(self.client, "voice_clients", [])
             if getattr(vc, "guild", None) is not None
         ]
-        args = content.split()[1:]
         if args:
             target = args[0]
             match = next(
@@ -527,34 +523,30 @@ class Bridge:
                 None,
             )
             if match is None:
-                await channel.send(
-                    f"❌ I'm not in a voice channel matching '{target}'."
-                )
-                return
+                return f"❌ I'm not in a voice channel matching '{target}'."
             done = await self.voice.leave(match.id)
-            ok = done["status"] == "success"
-            await channel.send(
-                f"👋 Left voice channel in {match.name}."
-                if ok
-                else f"❌ {done['message']}"
-            )
-            return
+            if done["status"] == "success":
+                return f"👋 Left voice channel in {match.name}."
+            return f"❌ {done['message']}"
         if not links:
-            await channel.send("❌ I'm not in any voice channels.")
-            return
-        if len(links) == 1:
-            done = await self.voice.leave(links[0][0].id)
-            await channel.send(
-                "👋 Left voice channel."
-                if done["status"] == "success"
-                else f"❌ {done['message']}"
-            )
-            return
+            return "❌ I'm not in any voice channels."
+        levels = convert.levels_of(interface_path)
+        here = [
+            g
+            for g, _ in links
+            if levels and len(levels) >= 2 and str(g.id) == levels[0]
+        ]
+        chosen = here[0] if here else (links[0][0] if len(links) == 1 else None)
+        if chosen is not None:
+            done = await self.voice.leave(chosen.id)
+            if done["status"] == "success":
+                return "👋 Left voice channel."
+            return f"❌ {done['message']}"
         lines = ["I'm connected to several voice channels:"] + [
             f"• {g.name} (id {g.id}) in '{name or 'unknown'}'" for g, name in links
         ]
         lines.append("Use `/leave <server id or channel name>` to leave one of them.")
-        await channel.send("\n".join(lines))
+        return "\n".join(lines)
 
     async def on_voice_state_update(self, member: Any, before: Any, after: Any) -> None:
         try:
@@ -607,6 +599,12 @@ class Bridge:
         )
         # stream=True: a Live engine's voice arrives as chunks to play as they come.
         await self.ctx.calls.provider(convert.INTERFACE_ID, stream=True)
+        await self.ctx.commands.register(
+            "leave",
+            self._leave_command,
+            usage="/leave [server id or channel name]",
+            description="Discord: leave the voice channel the synth is in",
+        )
 
 
 def build_client(message_content: bool = True) -> discord.Client:
