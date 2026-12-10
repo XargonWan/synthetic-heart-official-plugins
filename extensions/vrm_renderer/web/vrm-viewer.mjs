@@ -1222,15 +1222,6 @@ class AnimationHandler {
             if (prev !== this._lipsyncEnabled) {
                 try { window.dispatchEvent(new CustomEvent('synth_animation_lipsync_changed', { detail: { lipsync: this._lipsyncEnabled } })); } catch (e) { }
             }
-            // Re-apply the last server-sent emotion face values under the new
-            // action/lipsync state so idle attenuation and talk full-intensity
-            // track state transitions without waiting for a fresh WS update.
-            try {
-                if (this._lastRemoteFaceValues && typeof this._lastRemoteFaceValues === 'object'
-                    && Object.keys(this._lastRemoteFaceValues).length) {
-                    this._reapplyRemoteFaceValues();
-                }
-            } catch (e) { /* ignore */ }
             // manage blink/eye managers according to lipsync flag and persona defaults
             try {
                 this._loadPersonaForSkin(window.activeSkinName ? window.activeSkinName.split('/').pop().replace('.vrm', '') : 'Rei')
@@ -1568,107 +1559,13 @@ class AnimationHandler {
                 try { if (this._faceValueCache) delete this._faceValueCache[String(key)]; } catch (e) { /* ignore */ }
             });
             this._remoteFaceValueKeys = new Set();
-            this._lastRemoteFaceValues = null;
             try { this._flushFaceNow(); } catch (e) { /* ignore */ }
         } catch (e) { /* ignore */ }
     }
 
-    // Blendshape keys that are phonetic (visemes) or ocular, NOT emotional.
-    // These drive mouth shapes and blinks and must never be scaled down for
-    // idle micro-expression gating — only emotion presets are attenuated.
-    _isNonEmotionalFaceKey(name) {
-        try {
-            const k = String(name || '').toLowerCase();
-            if (!k) return true;
-            // Visemes (phonemes) and neutral/eye keys — driven by lipsync/blink.
-            const nonEmotional = new Set([
-                'aa', 'ih', 'ou', 'ee', 'oh',
-                'neutral',
-                'blink', 'blinkleft', 'blinkright',
-                'eyes_closed', 'eyesclosed',
-                'lookup', 'lookdown', 'lookleft', 'lookright',
-            ]);
-            return nonEmotional.has(k);
-        } catch (e) { return false; }
-    }
-
-    // Scale a server-sent emotion value for the resting (idle) state so that
-    // emotions read as subtle micro-expressions instead of a maxed-out face.
-    // While speaking (talk / lipsync) the full value is preserved so Synth can
-    // be more expressive. Gating is purely action-state based (no keywords).
-    // Emotion presets whose VRM blendshape opens/stretches the mouth. While
-    // speaking these stack on top of the lipsync visemes and leave the mouth
-    // gaping, so their intensity is capped during audio playback. This is
-    // per-blendshape calibration (mouth-affecting presets on this model), not
-    // keyword/intent detection: the same cap applies regardless of language.
-    _mouthOpeningEmotionCap(key) {
-        // Maps a lowercased emotion preset name -> max intensity allowed while
-        // speaking. Presets not listed here keep full intensity (they do not
-        // move the mouth). null => not a mouth-opening preset.
-        switch (key) {
-            case 'relaxed':
-            case 'happy':
-            case 'joy':
-            case 'fun':
-            case 'surprised':
-            case 'surprise':
-            case 'excited':
-            case 'laugh':
-                return 0.12;
-            default:
-                return null;
-        }
-    }
-
-    _scaleRemoteEmotionForState(name, value) {
-        try {
-            const v = Math.max(0, Math.min(1, Number(value) || 0));
-            if (v <= 0) return v;
-            if (this._isNonEmotionalFaceKey(name)) return v;
-
-            // The face is driven ONLY by real lipsync + the emotion engine. The
-            // 'talk' body animation moves the BODY, not the face, so it must not
-            // force a "speaking" face on its own. Expressiveness is unlocked when
-            // the voice is actually audible in the browser — the same signal that
-            // drives the mouth visemes — OR when the server flags lipsync active.
-            // Using __synthIsLipSyncing keeps the full-intensity face aligned to
-            // real audio playback (not the earlier body 'talk' clip nor a
-            // possibly-desynced server flag), restoring lipsync accuracy.
-            const audioSpeaking = (typeof window !== 'undefined' && !!window.__synthIsLipSyncing);
-            const isSpeaking = audioSpeaking || !!this._lipsyncEnabled;
-
-            // Speaking: keep full expressiveness so Synth can emote while talking,
-            // EXCEPT mouth-opening emotion presets (relaxed/happy/surprised/...),
-            // which open the mouth on this model and therefore stack on top of
-            // the lipsync visemes. At full intensity they leave the mouth gaping
-            // open during speech, so cap them to a moderate value while the voice
-            // is audible — the visemes still drive the actual mouth motion, the
-            // emotion just adds a slight, natural openness. Non-mouth presets
-            // (sad, angry, fear, ...) keep full intensity.
-            if (isSpeaking) {
-                const speakKey = String(name || '').toLowerCase();
-                const cap = this._mouthOpeningEmotionCap(speakKey);
-                if (cap !== null) return Math.min(v, cap);
-                return v;
-            }
-            // Every non-speaking state (idle, think, write, touch, ...) shows the
-            // base emotion only as a subtle micro-expression. Passing the full
-            // value through for non-idle states (e.g. 'write') let 'relaxed' open
-            // the mouth at full intensity, producing an unnatural face while typing.
-
-            // Micro-expression: keep the emotion perceptible but subtle.
-            // Mouth-opening presets partially open the mouth on this model, so
-            // cap them lower even at rest to avoid an unnatural resting face.
-            const k = String(name || '').toLowerCase();
-            const opensMouth = this._mouthOpeningEmotionCap(k) !== null;
-            const subtleCeil = opensMouth ? 0.06 : 0.18;
-            const subtleFloor = opensMouth ? 0.02 : 0.05;
-            return Math.min(subtleCeil, subtleFloor + v * (subtleCeil - subtleFloor));
-        } catch (e) {
-            return Math.max(0, Math.min(1, Number(value) || 0));
-        }
-    }
-
+    // The face values the server sends are final: the Karada state server resolves them per skin and scales them
+    // by what the avatar is doing (core/animation_handler.py `resolve_face_values`), so this draws them as they are.
+    // Every client that scaled on its own drew a different face from the same state.
     applyRemoteFaceValues(values) {
         try {
             const incoming = (values && typeof values === 'object') ? values : {};
@@ -1683,15 +1580,11 @@ class AnimationHandler {
                 try { if (this._faceValueCache) delete this._faceValueCache[String(key)]; } catch (e) { /* ignore */ }
             });
 
-            // Remember the raw remote values so gating can be re-applied when the
-            // action state changes (idle -> talk) without a new server update.
-            this._lastRemoteFaceValues = Object.assign({}, incoming);
-
             this._remoteFaceValueKeys = new Set();
             Object.entries(incoming).forEach(([key, rawValue]) => {
                 const name = String(key || '');
                 if (!name) return;
-                const value = this._scaleRemoteEmotionForState(name, rawValue);
+                const value = Math.max(0, Math.min(1, Number(rawValue) || 0));
                 try { this._setFaceValue(name, value); } catch (e) { /* ignore */ }
                 if (value > 0) {
                     this._remoteFaceValueKeys.add(name);
@@ -1702,27 +1595,6 @@ class AnimationHandler {
         } catch (e) {
             console.warn('[AnimationHandler] applyRemoteFaceValues failed:', e);
         }
-    }
-
-    // Re-apply the last raw server-sent face values through the current
-    // action-state gating. Called on state transitions so idle/talk scaling
-    // updates even when the server has not sent a new vrm_face payload.
-    _reapplyRemoteFaceValues() {
-        try {
-            const raw = this._lastRemoteFaceValues;
-            if (!raw || typeof raw !== 'object') return;
-            Object.entries(raw).forEach(([key, rawValue]) => {
-                const name = String(key || '');
-                if (!name) return;
-                const value = this._scaleRemoteEmotionForState(name, rawValue);
-                try { this._setFaceValue(name, value); } catch (e) { /* ignore */ }
-                if (value > 0) {
-                    if (!(this._remoteFaceValueKeys instanceof Set)) this._remoteFaceValueKeys = new Set();
-                    this._remoteFaceValueKeys.add(name);
-                }
-            });
-            try { this._flushFaceNow(); } catch (e) { /* ignore */ }
-        } catch (e) { /* ignore */ }
     }
 
     resetBootstrapState() {
