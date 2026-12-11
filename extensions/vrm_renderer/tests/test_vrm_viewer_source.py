@@ -311,3 +311,13 @@ def test_the_gaze_ahead_follows_the_model_version() -> None:
     text = VIEWER.read_text(encoding="utf-8")
     assert "const aheadZ = currentVRM.meta?.metaVersion === '0' ? -1 : 1;" in text
     assert "__synthTmpForward.set(0, 0, aheadZ)" in text
+
+
+def test_an_expression_source_starts_the_frame_loop_that_draws_it() -> None:
+    """The loop started only at the end of applyAnimationState, which a server-driven session never calls:
+    the lipsync and the [em_] tags were added as sources and never drawn."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "_ensureExpressionTicking() {" in text
+    body = text[text.index("    addExpressionSource(source) {") :].split("\n    }\n", 1)[0]
+    assert "this._ensureExpressionTicking();" in body
+    assert text.count("const tick = (now) => {") == 1

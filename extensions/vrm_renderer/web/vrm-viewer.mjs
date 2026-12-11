@@ -1363,40 +1363,50 @@ class AnimationHandler {
             } catch (e) { }
 
             // start ticking expressions if needed
-            if (!this._expressionsTicking) {
-                this._lastTickTime = performance.now();
-                this._expressionsTicking = true;
-                const tick = (now) => {
-                    try {
-                        const paused = !!(window.__synth_web_debug_enabled && window.__synth_debug_pause_all);
-                        const hasDebugEmotionOverrides = !!(this._debugEmotionOverrides && typeof this._debugEmotionOverrides === 'object' && Object.keys(this._debugEmotionOverrides).length);
-                        const hasDebugFaceOverrides = !!(this._debugFaceOverrides && typeof this._debugFaceOverrides === 'object' && Object.keys(this._debugFaceOverrides).length);
-                        const hasDebugLoopOverride = !!(this._debugOverride && this._debugOverride.action);
-                        const allowOverridesWhilePaused = hasDebugLoopOverride || hasDebugEmotionOverrides || hasDebugFaceOverrides;
-
-                        if (paused && !allowOverridesWhilePaused) {
-                            // Freeze expression ticking during pause (standard animations only).
-                            this._lastTickTime = now;
-                        } else {
-                            const dt = Math.min(0.1, (now - (this._lastTickTime || now)) / 1000);
-                            this._lastTickTime = now;
-                            try { this.applyExpressionsForFrame(this._lastAnimationState, dt); } catch (e) { }
-                        }
-                    } catch (e) { }
-                    if (this._expressionsTicking) requestAnimationFrame(tick);
-                };
-                requestAnimationFrame(tick);
-            }
+            this._ensureExpressionTicking();
             console.debug('[AnimationHandler] applyAnimationState END');
         } catch (e) {
             console.warn('[AnimationHandler] applyAnimationState failed', e);
         }
     }
 
+    // The per-frame loop that turns the expression sources (lipsync, [em_] tags, the idle hint) into blendshape
+    // values. It used to start only at the end of applyAnimationState, which a server-driven session never calls:
+    // nothing then drew a source, so the mouth stayed shut while speaking and the tags did nothing. Anything that
+    // adds a source starts it too.
+    _ensureExpressionTicking() {
+        try {
+            if (this._expressionsTicking) return;
+            this._lastTickTime = performance.now();
+            this._expressionsTicking = true;
+            const tick = (now) => {
+                try {
+                    const paused = !!(window.__synth_web_debug_enabled && window.__synth_debug_pause_all);
+                    const hasDebugEmotionOverrides = !!(this._debugEmotionOverrides && typeof this._debugEmotionOverrides === 'object' && Object.keys(this._debugEmotionOverrides).length);
+                    const hasDebugFaceOverrides = !!(this._debugFaceOverrides && typeof this._debugFaceOverrides === 'object' && Object.keys(this._debugFaceOverrides).length);
+                    const hasDebugLoopOverride = !!(this._debugOverride && this._debugOverride.action);
+                    const allowOverridesWhilePaused = hasDebugLoopOverride || hasDebugEmotionOverrides || hasDebugFaceOverrides;
+
+                    if (paused && !allowOverridesWhilePaused) {
+                        // Freeze expression ticking during pause (standard animations only).
+                        this._lastTickTime = now;
+                    } else {
+                        const dt = Math.min(0.1, (now - (this._lastTickTime || now)) / 1000);
+                        this._lastTickTime = now;
+                        try { this.applyExpressionsForFrame(this._lastAnimationState || { action: 'idle', expressions: [] }, dt); } catch (e) { }
+                    }
+                } catch (e) { }
+                if (this._expressionsTicking) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        } catch (e) { console.warn('[AnimationHandler] _ensureExpressionTicking failed', e); }
+    }
+
     // allow external code to push/remove expression sources
     addExpressionSource(source) {
         if (!this._expressionSources) this._expressionSources = [];
         this._expressionSources.push(source);
+        this._ensureExpressionTicking();
     }
     removeExpressionSourcesByTag(tag) {
         if (!this._expressionSources) return;
