@@ -3008,8 +3008,11 @@ class AnimationHandler {
             const hardMs = Math.max(500, Math.min(60000, Number(timeoutMs) || 30000));
             const softWarnMs = Math.round(hardMs * 0.5);
             let warnTimer = null;
+            // The timer is cleared as soon as the race is over: left running, it logged "timed
+            // out" 20 s after every wait, even when the clip had been ready for a while.
+            let hardTimer = null;
             const timeoutP = new Promise((resolve) => {
-                setTimeout(() => {
+                hardTimer = setTimeout(() => {
                     try { console.warn('[AnimationHandler] Animation preload timed out after', hardMs, 'ms:', actionName, animationFile); } catch (e) { /* ignore */ }
                     resolve(null);
                 }, hardMs);
@@ -3022,6 +3025,7 @@ class AnimationHandler {
 
             const clip = await Promise.race([p, timeoutP]);
             try { if (warnTimer) clearTimeout(warnTimer); } catch (e) { /* ignore */ }
+            try { if (hardTimer) clearTimeout(hardTimer); } catch (e) { /* ignore */ }
             return clip || null;
         } catch (e) {
             return null;
@@ -6988,7 +6992,12 @@ function render(generation) {
                     try { currentVRM.scene.getWorldQuaternion(__synthTmpQuat); } catch (e) { /* ignore */ }
                 }
 
-                __synthTmpForward.set(0, 0, -1).applyQuaternion(__synthTmpQuat).normalize();
+                // A VRM 0.x model looks down -Z in its own frame and a VRM 1.0 one down +Z (the viewer turns
+                // only the first, see the load code), so "ahead of the avatar" has to follow the version:
+                // with a fixed -Z the gaze of a VRM 1.0 aimed at a point BEHIND its head and the eyes flipped
+                // left and right every frame.
+                const aheadZ = currentVRM.meta?.metaVersion === '0' ? -1 : 1;
+                __synthTmpForward.set(0, 0, aheadZ).applyQuaternion(__synthTmpQuat).normalize();
                 // slight "avoid eye contact" offset (secondary mood)
                 __synthTmpForward.applyAxisAngle(__synthTmpUp, __synthNeutralGaze.yawOffsetRad);
                 // Snapshot the avatar's neutral forward (world space) for the

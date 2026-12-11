@@ -7,6 +7,14 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.3"
+date = "2026-12-11"
+notes = [
+    "A VRM 1.0 model no longer looks at a point behind its head: its eyes stopped flipping left and right every frame.",
+    "The console no longer reports \"Animation preload timed out\" for a clip that was already loaded: the wait's timer is cancelled once the clip is ready.",
+]
+
+[[changelog]]
 version = "0.1.2"
 date = "2026-12-11"
 notes = [

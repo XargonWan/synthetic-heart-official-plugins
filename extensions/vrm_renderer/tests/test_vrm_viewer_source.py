@@ -296,3 +296,18 @@ def test_concurrent_loads_of_one_clip_share_a_single_load() -> None:
     assert "this._animationLoads = new Map()" in text
     assert "const inFlight = this._animationLoads.get(loadKey);" in text
     assert "async _loadAnimationUncached(" in text
+
+
+def test_the_preload_wait_cancels_its_timeout_timer() -> None:
+    """The timer of the 'timed out' warning was never cleared, so it fired 20 s after every wait
+    even when the clip had been ready from the start."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "hardTimer = setTimeout(" in text
+    assert "clearTimeout(hardTimer)" in text
+
+
+def test_the_gaze_ahead_follows_the_model_version() -> None:
+    """A VRM 1.0 looks down +Z, a VRM 0.x down -Z: a fixed -Z aimed the eyes behind a VRM 1.0 head."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "const aheadZ = currentVRM.meta?.metaVersion === '0' ? -1 : 1;" in text
+    assert "__synthTmpForward.set(0, 0, aheadZ)" in text
