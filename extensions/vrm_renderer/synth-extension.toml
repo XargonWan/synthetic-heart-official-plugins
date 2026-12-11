@@ -7,6 +7,13 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.5"
+date = "2026-12-11"
+notes = [
+    "The avatar no longer falls into a T-pose after the idle changes from one variant to the other: the new idle was being faded down to the floor weight as if an overlay were taking over from it.",
+]
+
+[[changelog]]
 version = "0.1.4"
 date = "2026-12-11"
 notes = [

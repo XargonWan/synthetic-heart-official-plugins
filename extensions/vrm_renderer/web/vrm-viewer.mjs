@@ -3325,8 +3325,11 @@ class AnimationHandler {
             // Waiting fadeSec + 50ms ensures the new clip is at full weight first.
             // The delayed drop is tied to the active transition generation so an
             // older timeout cannot lower base-idle in the middle of a newer crossfade.
+            // Not when the new action IS the base idle (switching from one idle variant to another): nothing
+            // takes over from it then, and dropping it to the floor left the skeleton ~88% on the bind pose,
+            // a T-pose that stayed until the next overlay.
             try {
-                if (baseIdle && typeof baseIdle.setEffectiveWeight === 'function') {
+                if (baseIdle && newAction !== baseIdle && typeof baseIdle.setEffectiveWeight === 'function') {
                     const _delay = Math.round(fadeSec * 1000) + 50;
                     this._scheduleBaseIdleFloorDrop(0.12, _delay);
                 }

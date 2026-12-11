@@ -321,3 +321,10 @@ def test_an_expression_source_starts_the_frame_loop_that_draws_it() -> None:
     body = text[text.index("    addExpressionSource(source) {") :].split("\n    }\n", 1)[0]
     assert "this._ensureExpressionTicking();" in body
     assert text.count("const tick = (now) => {") == 1
+
+
+def test_switching_idle_variants_does_not_drop_the_new_idle_to_the_floor() -> None:
+    """_crossFadeCleanup lowers the base idle to the floor weight for an overlay taking over; when the
+    new action IS the base idle (idle -> idle) nothing takes over, and the body stayed on the bind pose."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "baseIdle && newAction !== baseIdle && typeof baseIdle.setEffectiveWeight" in text
