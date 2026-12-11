@@ -7,6 +7,13 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.1"
+date = "2026-12-11"
+notes = [
+    "A VRM 1.0 model (the format VRoid Studio 2.x exports) no longer stands rotated by 180 degrees: only VRM 0.x models are turned, as they face the other way. Skins such as Zero or a newly made one now face the camera like Rei.",
+]
+
+[[changelog]]
 version = "0.1.0"
 date = "2026-12-08"
 notes = [

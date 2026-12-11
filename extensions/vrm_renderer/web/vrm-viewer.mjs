@@ -6048,7 +6048,11 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
             }
 
             console.log('[synth_webui] Setting scene rotation and position...');
-            vrm.scene.rotation.y = Math.PI;
+            // Every model must end up facing +Z, towards the camera. A VRM 0.x faces -Z and
+            // rotateVRM0 turns it by PI; a VRM 1.0 (VRoid Studio 2.x exports these) already
+            // faces +Z, so it must NOT be turned or it stands backwards, and the animations,
+            // which are retargeted for that convention, mirror with it.
+            vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;
             vrm.scene.position.set(0, 0, 0);
             console.log('[synth_webui] Scene rotation:', vrm.scene.rotation);
             console.log('[synth_webui] Scene position:', vrm.scene.position);

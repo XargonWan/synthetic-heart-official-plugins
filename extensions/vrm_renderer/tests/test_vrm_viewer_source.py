@@ -279,3 +279,11 @@ def test_webui_remote_face_updates_replace_previous_snapshot() -> None:
     assert "this._remoteFaceValueKeys = new Set()" in content
     assert "if (incomingKeys.has(key)) return;" in content
     assert "handler.applyRemoteFaceValues(values || {});" in content
+
+
+def test_only_a_vrm0_model_is_turned_to_face_the_camera() -> None:
+    """A VRM 0.x faces -Z and is turned by PI; a VRM 1.0 already faces +Z. Turning every model
+    by PI left the VRM 1.0 skins (VRoid Studio 2.x) standing backwards."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;" in text
+    assert "vrm.scene.rotation.y = Math.PI;" not in text
