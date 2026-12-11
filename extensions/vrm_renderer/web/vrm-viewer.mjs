@@ -27,6 +27,10 @@ let scene = null;
 let camera = null;
 let controls = null;
 let __synthLookAtTarget = null;
+// A NaN in the gaze target never goes away (lerp of NaN is NaN): the eye bones then get a NaN
+// rotation and the irises vanish until the page is reloaded. Every vector that feeds the
+// gaze goes through this check.
+const __synthFiniteVec = (v) => !!v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 let __synthDefaultLookAtTarget = null;
 let __synthTmpAvatarPos = null;
 let __synthTmpCamPos = null;
@@ -296,8 +300,11 @@ async function _fetchFreshSummoningState() {
             desiredDescriptorId = resolvedPlayback.descriptorId;
             desiredStartedAt = animation.started_at || null;
             richAnimationState = animation.animation_state || null;
-            faceValues = (fullState && fullState.face_values && typeof fullState.face_values === 'object')
-                ? fullState.face_values
+            // ``face`` is what to draw (resolved per skin, a micro-expression at rest, the same weights
+            // an ``avatar_face`` frame carries); ``face_values`` is the raw emotion state, which drawn as
+            // weights puts a wide open-mouthed grin on the face.
+            faceValues = (fullState && fullState.face && typeof fullState.face === 'object')
+                ? fullState.face
                 : null;
 
             if (desiredState) {
@@ -7098,7 +7105,7 @@ function render(generation) {
                         // Hand the same world target + strength to the head-turn
                         // block (applied post-mixer) so the head visibly turns,
                         // not just the eyes.
-                        if (__synthHeadFollow.worldTarget) {
+                        if (__synthHeadFollow.worldTarget && __synthFiniteVec(__synthTmpDesired)) {
                             __synthHeadFollow.active = true;
                             __synthHeadFollow.strength = fStrength;
                             __synthHeadFollow.worldTarget.copy(__synthTmpDesired);
@@ -7115,6 +7122,11 @@ function render(generation) {
                 // Smoothly move our explicit target to avoid snapping.
                 const dt = Number.isFinite(delta) ? delta : 0.016;
                 const alpha = 1 - Math.exp(-10 * dt);
+                // Never let a non-finite value reach (or stay in) the target: fall back to the
+                // neutral forward gaze, and heal a target that was already poisoned.
+                if (!__synthFiniteVec(defaultTarget)) defaultTarget.set(0, 1.45, 1);
+                if (!__synthFiniteVec(desiredTarget)) desiredTarget.copy(defaultTarget);
+                if (!__synthFiniteVec(__synthLookAtTarget.position)) __synthLookAtTarget.position.copy(defaultTarget);
                 __synthLookAtTarget.position.lerp(desiredTarget, alpha);
                 currentVRM.lookAt.target = __synthLookAtTarget;
             }
@@ -8273,6 +8285,7 @@ try {
                 if (!rect.width || !rect.height) return;
                 const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
                 const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+                if (!Number.isFinite(ndcX) || !Number.isFinite(ndcY)) return; // an event without coordinates
                 const now = Date.now();
                 const durationMs = 3000 + Math.floor(Math.random() * 3000); // 3-6s
                 __synthFollowMouse.active = true;
@@ -8374,8 +8387,11 @@ try {
                 if (!canvas) return;
                 const rect = canvas.getBoundingClientRect();
                 if (!rect.width || !rect.height) return;
-                __synthFollowMouse.ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-                __synthFollowMouse.ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+                const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+                const ny = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+                if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+                __synthFollowMouse.ndcX = nx;
+                __synthFollowMouse.ndcY = ny;
             }, { passive: true });
         } catch (_e) { /* ignore */ }
 

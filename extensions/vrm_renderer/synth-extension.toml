@@ -7,6 +7,20 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.7"
+date = "2026-12-12"
+notes = [
+    "The eyes no longer turn into blank cyan ovals now and then: one non-finite pointer or gaze value made the look-at target NaN, and it stayed NaN for good. A non-finite value is now ignored and a broken target is reset to the default gaze.",
+]
+
+[[changelog]]
+version = "0.1.6"
+date = "2026-12-11"
+notes = [
+    "The face no longer opens into a wide grin when the page loads: it was drawn from the raw emotions (happy 0.55, relaxed 0.35, neutral 0.5) instead of the face the Karada state server resolves for the skin. Needs the Core that sends the resolved face in its state.",
+]
+
+[[changelog]]
 version = "0.1.5"
 date = "2026-12-11"
 notes = [

@@ -328,3 +328,23 @@ def test_switching_idle_variants_does_not_drop_the_new_idle_to_the_floor() -> No
     new action IS the base idle (idle -> idle) nothing takes over, and the body stayed on the bind pose."""
     text = VIEWER.read_text(encoding="utf-8")
     assert "baseIdle && newAction !== baseIdle && typeof baseIdle.setEffectiveWeight" in text
+
+
+def test_a_reload_draws_the_resolved_face_not_the_raw_emotions() -> None:
+    """The Karada state carries ``face_values`` (the emotions) and ``face`` (what to draw): drawing the
+    emotions as weights put happy 0.55 + relaxed 0.35 + neutral 0.5 on the face, a wide open-mouthed grin."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "fullState && fullState.face && typeof fullState.face === 'object'" in text
+    assert "? fullState.face\n" in text
+    assert "fullState.face_values" not in text
+
+
+def test_a_non_finite_gaze_value_never_reaches_the_look_at_target() -> None:
+    """A NaN look-at position stays NaN through every lerp and draws the eyes as blank ovals."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "const __synthFiniteVec" in text
+    heal = text.index("if (!__synthFiniteVec(__synthLookAtTarget.position))")
+    assert heal < text.index("__synthLookAtTarget.position.lerp(desiredTarget")
+    assert "if (!__synthFiniteVec(defaultTarget))" in text
+    assert "if (!__synthFiniteVec(desiredTarget))" in text
+    assert "Number.isFinite(ndcX)" in text or "isFinite(ndcX)" in text
