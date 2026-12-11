@@ -3511,6 +3511,24 @@ class AnimationHandler {
             console.log(`[AnimationHandler] Using cached animation for ${cacheKey}`);
             return cachedClip;
         }
+        // The cache only fills once a load ends, so every call made while one is running used to
+        // start its own: the same Idle.fbx was fetched and converted ~40 times at startup. Calls for
+        // the same clip on the same model now wait for the load already in flight.
+        if (!this._animationLoads) this._animationLoads = new Map();
+        const modelId = (this.vrm && this.vrm.scene && this.vrm.scene.uuid) || '';
+        const loadKey = `${modelId}|${cacheKey}`;
+        const inFlight = this._animationLoads.get(loadKey);
+        if (inFlight) return inFlight;
+        const job = this._loadAnimationUncached(actionName, animationFile, info, cacheKey);
+        this._animationLoads.set(loadKey, job);
+        try {
+            return await job;
+        } finally {
+            this._animationLoads.delete(loadKey);
+        }
+    }
+
+    async _loadAnimationUncached(actionName, animationFile, info, cacheKey) {
         try {
             // Accept either a plain filename (resolved under /skins/<skin>/animations/<state>/)
             // or a full URL/path provided by the backend.

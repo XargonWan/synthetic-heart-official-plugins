@@ -287,3 +287,12 @@ def test_only_a_vrm0_model_is_turned_to_face_the_camera() -> None:
     text = VIEWER.read_text(encoding="utf-8")
     assert "vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;" in text
     assert "vrm.scene.rotation.y = Math.PI;" not in text
+
+
+def test_concurrent_loads_of_one_clip_share_a_single_load() -> None:
+    """The animation cache fills only when a load ends, so calls made meanwhile each fetched and
+    converted the same FBX (Idle.fbx ~40 times at startup). They wait for the load in flight."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "this._animationLoads = new Map()" in text
+    assert "const inFlight = this._animationLoads.get(loadKey);" in text
+    assert "async _loadAnimationUncached(" in text

@@ -7,6 +7,13 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.2"
+date = "2026-12-11"
+notes = [
+    "The same animation file is no longer downloaded and converted dozens of times at startup: calls for a clip that is already loading wait for that load. The avatar appears sooner and the page does less work.",
+]
+
+[[changelog]]
 version = "0.1.1"
 date = "2026-12-11"
 notes = [
