@@ -281,11 +281,11 @@ def test_webui_remote_face_updates_replace_previous_snapshot() -> None:
     assert "handler.applyRemoteFaceValues(values || {});" in content
 
 
-def test_only_a_vrm0_model_is_turned_to_face_the_camera() -> None:
-    """A VRM 0.x faces -Z and is turned by PI; a VRM 1.0 already faces +Z. Turning every model
+def test_only_a_model_that_looks_down_minus_z_is_turned_to_face_the_camera() -> None:
+    """A model facing -Z is turned by PI; one already facing +Z is not. Turning every model
     by PI left the VRM 1.0 skins (VRoid Studio 2.x) standing backwards."""
     text = VIEWER.read_text(encoding="utf-8")
-    assert "vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;" in text
+    assert "vrm.scene.rotation.y = facesMinusZ ? Math.PI : 0;" in text
     assert "vrm.scene.rotation.y = Math.PI;" not in text
 
 
@@ -306,10 +306,10 @@ def test_the_preload_wait_cancels_its_timeout_timer() -> None:
     assert "clearTimeout(hardTimer)" in text
 
 
-def test_the_gaze_ahead_follows_the_model_version() -> None:
-    """A VRM 1.0 looks down +Z, a VRM 0.x down -Z: a fixed -Z aimed the eyes behind a VRM 1.0 head."""
+def test_the_gaze_ahead_follows_the_way_the_model_looks() -> None:
+    """A model looks down +Z or -Z in its own frame: a fixed -Z aimed the eyes behind a head facing +Z."""
     text = VIEWER.read_text(encoding="utf-8")
-    assert "const aheadZ = currentVRM.meta?.metaVersion === '0' ? -1 : 1;" in text
+    assert "currentVRM.__synthFacesMinusZ ?? (currentVRM.meta?.metaVersion === '0')" in text
     assert "__synthTmpForward.set(0, 0, aheadZ)" in text
 
 
@@ -348,3 +348,14 @@ def test_a_non_finite_gaze_value_never_reaches_the_look_at_target() -> None:
     assert "if (!__synthFiniteVec(defaultTarget))" in text
     assert "if (!__synthFiniteVec(desiredTarget))" in text
     assert "Number.isFinite(ndcX)" in text or "isFinite(ndcX)" in text
+
+
+def test_the_model_is_turned_by_the_way_it_looks_not_by_its_vrm_version() -> None:
+    """A VRM 1.0 model is served facing -Z (Core: core/vrm_front.py), so the version no longer says
+    which way a model looks: the left arm does (+X facing +Z, -X facing -Z)."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "const __synthFacesMinusZ = (vrm) =>" in text
+    assert "getRawBoneNode('leftUpperArm')" in text and "getRawBoneNode('rightUpperArm')" in text
+    assert "vrm.scene.rotation.y = facesMinusZ ? Math.PI : 0;" in text
+    assert "vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;" not in text
+    assert "currentVRM.__synthFacesMinusZ" in text

@@ -7,6 +7,13 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.8"
+date = "2026-12-12"
+notes = [
+    "The avatar is turned to the camera by measuring which way the model looks (its left arm is on +X when it faces +Z), not by reading its VRM version: the Karada server now serves a VRM 1.0 model facing -Z like a VRM 0.x one, and an older Core still serves it facing +Z. Both come out facing the camera, and the gaze aims ahead of either.",
+]
+
+[[changelog]]
 version = "0.1.7"
 date = "2026-12-12"
 notes = [

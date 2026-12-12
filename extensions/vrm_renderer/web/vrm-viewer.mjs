@@ -31,6 +31,33 @@ let __synthLookAtTarget = null;
 // rotation and the irises vanish until the page is reloaded. Every vector that feeds the
 // gaze goes through this check.
 const __synthFiniteVec = (v) => !!v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+
+// Which way a model looks in its own frame, measured, not read off its VRM version: its left arm is on
+// +X when it faces +Z and on -X when it faces -Z. The Karada server turns a VRM 1.0 file to face -Z like a
+// VRM 0.x one (core/vrm_front.py), so the version no longer says which way a served model looks, and an
+// older Core still serves a 1.0 model facing +Z. Falls back to the version when the arms cannot be found.
+const __synthFacesMinusZ = (vrm) => {
+    try {
+        const humanoid = vrm && vrm.humanoid;
+        const left = humanoid && humanoid.getRawBoneNode('leftUpperArm');
+        const right = humanoid && humanoid.getRawBoneNode('rightUpperArm');
+        if (left && right) {
+            const scene = vrm.scene;
+            const keep = scene.rotation.y;
+            scene.rotation.y = 0;
+            scene.updateMatrixWorld(true);
+            const a = new THREE.Vector3();
+            const b = new THREE.Vector3();
+            left.getWorldPosition(a);
+            right.getWorldPosition(b);
+            scene.rotation.y = keep;
+            scene.updateMatrixWorld(true);
+            const spread = a.x - b.x;
+            if (Number.isFinite(spread) && Math.abs(spread) > 1e-4) return spread < 0;
+        }
+    } catch (e) { /* fall back to the version */ }
+    return vrm && vrm.meta ? vrm.meta.metaVersion === '0' : false;
+};
 let __synthDefaultLookAtTarget = null;
 let __synthTmpAvatarPos = null;
 let __synthTmpCamPos = null;
@@ -6081,20 +6108,14 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
             // See: https://github.com/pixiv/three-vrm/issues/1351
             console.log('[synth_webui] ⚠️ Skipping VRMUtils (combineSkeletons/removeUnnecessaryVertices) to preserve bone names for animation retargeting');
 
-            if (vrm.meta?.metaVersion === '0') {
-                console.log('[synth_webui] Rotating VRM0 model (metaVersion=0)');
-                VRMUtils.rotateVRM0(vrm);
-                console.log('[synth_webui] ✓ VRM0 rotation applied');
-            } else {
-                console.log('[synth_webui] No VRM0 rotation needed (metaVersion:', vrm.meta?.metaVersion, ')');
-            }
-
-            console.log('[synth_webui] Setting scene rotation and position...');
-            // Every model must end up facing +Z, towards the camera. A VRM 0.x faces -Z and
-            // rotateVRM0 turns it by PI; a VRM 1.0 (VRoid Studio 2.x exports these) already
-            // faces +Z, so it must NOT be turned or it stands backwards, and the animations,
-            // which are retargeted for that convention, mirror with it.
-            vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;
+            // Every model must end up facing +Z, towards the camera. One that looks down -Z in its own
+            // frame (a VRM 0.x, and a VRM 1.0 as the Karada server serves it) is turned by PI, which is
+            // all VRMUtils.rotateVRM0 does; one that already faces +Z must NOT be turned or it stands
+            // backwards, and the animations, which are retargeted for that convention, mirror with it.
+            const facesMinusZ = __synthFacesMinusZ(vrm);
+            vrm.__synthFacesMinusZ = facesMinusZ;
+            console.log('[synth_webui] Model faces', facesMinusZ ? '-Z (turned by PI)' : '+Z (not turned)', '(metaVersion:', vrm.meta?.metaVersion, ')');
+            vrm.scene.rotation.y = facesMinusZ ? Math.PI : 0;
             vrm.scene.position.set(0, 0, 0);
             console.log('[synth_webui] Scene rotation:', vrm.scene.rotation);
             console.log('[synth_webui] Scene position:', vrm.scene.position);
@@ -7012,11 +7033,11 @@ function render(generation) {
                     try { currentVRM.scene.getWorldQuaternion(__synthTmpQuat); } catch (e) { /* ignore */ }
                 }
 
-                // A VRM 0.x model looks down -Z in its own frame and a VRM 1.0 one down +Z (the viewer turns
-                // only the first, see the load code), so "ahead of the avatar" has to follow the version:
+                // A model looks down -Z or +Z in its own frame (the viewer turns only a -Z one, see the load
+                // code: __synthFacesMinusZ), so "ahead of the avatar" has to follow that:
                 // with a fixed -Z the gaze of a VRM 1.0 aimed at a point BEHIND its head and the eyes flipped
                 // left and right every frame.
-                const aheadZ = currentVRM.meta?.metaVersion === '0' ? -1 : 1;
+                const aheadZ = (currentVRM.__synthFacesMinusZ ?? (currentVRM.meta?.metaVersion === '0')) ? -1 : 1;
                 __synthTmpForward.set(0, 0, aheadZ).applyQuaternion(__synthTmpQuat).normalize();
                 // slight "avoid eye contact" offset (secondary mood)
                 __synthTmpForward.applyAxisAngle(__synthTmpUp, __synthNeutralGaze.yawOffsetRad);
