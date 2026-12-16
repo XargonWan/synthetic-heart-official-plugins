@@ -111,6 +111,12 @@ export function loadMixamoAnimation( url, vrm ) {
 			const vrmHipsHeight = Math.abs( vrmHipsY - vrmRootY );
 			const hipsPositionScale = vrmHipsHeight / motionHipsHeight;
 			
+			// The normalized rig shares the frame of the scene before the viewer turns it. A model that looks
+			// down -Z there (a VRM 0.x, and a VRM 1.0 as the Karada server serves it: turned on the way out
+			// by core/vrm_front.py) needs the X/Z mirror; one that looks down +Z does not. The viewer measures
+			// this at load time (vrm.__synthFacesMinusZ); the version is only the fallback.
+			const mirrorXZ = vrm.__synthFacesMinusZ ?? ( vrm.meta?.metaVersion === '0' );
+
 			let processedBones = 0;
 			let skippedBones = 0;
 
@@ -162,13 +168,13 @@ export function loadMixamoAnimation( url, vrm ) {
 							new THREE.QuaternionKeyframeTrack(
 								`${vrmNodeName}.${propertyName}`,
 								track.times,
-								track.values.map( ( v, i ) => ( vrm.meta?.metaVersion === '0' && i % 2 === 0 ? - v : v ) ),
+								track.values.map( ( v, i ) => ( mirrorXZ && i % 2 === 0 ? - v : v ) ),
 							),
 						);
 
 					} else if ( isPositionTrackLike( track, propertyName ) ) {
 
-						const value = track.values.map( ( v, i ) => ( vrm.meta?.metaVersion === '0' && i % 3 !== 1 ? - v : v ) * hipsPositionScale );
+						const value = track.values.map( ( v, i ) => ( mirrorXZ && i % 3 !== 1 ? - v : v ) * hipsPositionScale );
 						tracks.push( new THREE.VectorKeyframeTrack( `${vrmNodeName}.${propertyName}`, track.times, value ) );
 
 					} else {

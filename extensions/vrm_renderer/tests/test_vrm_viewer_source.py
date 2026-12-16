@@ -359,3 +359,10 @@ def test_the_model_is_turned_by_the_way_it_looks_not_by_its_vrm_version() -> Non
     assert "vrm.scene.rotation.y = facesMinusZ ? Math.PI : 0;" in text
     assert "vrm.scene.rotation.y = vrm.meta?.metaVersion === '0' ? Math.PI : 0;" not in text
     assert "currentVRM.__synthFacesMinusZ" in text
+
+
+def test_mixamo_retarget_mirrors_by_measured_facing_not_by_version():
+    """The X/Z mirror follows which way the normalized rig faces, so a VRM 1.0 turned by Karada is mirrored too."""
+    text = (VIEWER.parent / "loadMixamoAnimation.js").read_text(encoding="utf-8")
+    assert "vrm.__synthFacesMinusZ ?? ( vrm.meta?.metaVersion === '0' )" in text
+    assert "vrm.meta?.metaVersion === '0' && i %" not in text
