@@ -6114,6 +6114,10 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
             // backwards, and the animations, which are retargeted for that convention, mirror with it.
             const facesMinusZ = __synthFacesMinusZ(vrm);
             vrm.__synthFacesMinusZ = facesMinusZ;
+            // three-vrm sets lookAt.faceFront by the VRM version (+Z for a 1.0), but a 1.0 the Karada serves is
+            // turned to face -Z like a 0.x one: left at +Z the eyes read a target in front of the face as 180
+            // degrees of yaw and the irises roll to the corners. faceFront follows the way the model looks.
+            if (facesMinusZ && vrm.lookAt && vrm.lookAt.faceFront) vrm.lookAt.faceFront.set(0, 0, -1);
             console.log('[synth_webui] Model faces', facesMinusZ ? '-Z (turned by PI)' : '+Z (not turned)', '(metaVersion:', vrm.meta?.metaVersion, ')');
             vrm.scene.rotation.y = facesMinusZ ? Math.PI : 0;
             vrm.scene.position.set(0, 0, 0);

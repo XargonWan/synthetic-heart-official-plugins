@@ -366,3 +366,9 @@ def test_mixamo_retarget_mirrors_by_measured_facing_not_by_version():
     text = (VIEWER.parent / "loadMixamoAnimation.js").read_text(encoding="utf-8")
     assert "vrm.__synthFacesMinusZ ?? ( vrm.meta?.metaVersion === '0' )" in text
     assert "vrm.meta?.metaVersion === '0' && i %" not in text
+
+
+def test_the_look_at_front_follows_the_way_the_model_looks() -> None:
+    """A VRM 1.0 turned to face -Z by Karada needs lookAt.faceFront at -Z, or the eyes get 180 degrees of yaw."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "if (facesMinusZ && vrm.lookAt && vrm.lookAt.faceFront) vrm.lookAt.faceFront.set(0, 0, -1);" in text
