@@ -6039,7 +6039,14 @@ function clearVRM() {
     }
 }
 
+// Loads can overlap (the skins page refreshes the avatar after an upload, then again after the
+// activation) and a big model takes longer than a small one: without this the slow, older load finished
+// last and put the previous skin back on. Only the newest request may touch the scene.
+let __synthVrmLoadSeq = 0;
+let __synthRefreshSeq = 0;
+
 async function loadVRM(url, name, { isObjectUrl = false } = {}) {
+    const loadSeq = ++__synthVrmLoadSeq;
     console.log(`[synth_webui] ========== LOAD VRM START ==========`);
     console.log(`[synth_webui] loadVRM called - url: ${url}, name: ${name}, isObjectUrl: ${isObjectUrl}`);
     console.log(`[synth_webui] typeof url: ${typeof url}`);
@@ -6085,6 +6092,12 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
 
         const gltf = await targetLoader.loadAsync(cacheBusted);
 
+        if (loadSeq !== __synthVrmLoadSeq) {
+            console.log(`[synth_webui] Load of ${name} superseded by a newer one, discarding it`);
+            try { if (gltf && gltf.scene) VRMUtils.deepDispose(gltf.scene); } catch (e) { /* ignore */ }
+            return;
+        }
+
         console.log('[synth_webui] ✓ GLTF loaded successfully');
         console.log('[synth_webui] GLTF object:', gltf);
         console.log('[synth_webui] GLTF.userData:', gltf.userData);
@@ -6092,6 +6105,10 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
         console.log('[synth_webui] GLTF.userData.vrm:', gltf.userData.vrm);
 
         const vrm = gltf.userData.vrm || await VRM.from(gltf);
+        if (loadSeq !== __synthVrmLoadSeq) {
+            try { if (vrm && vrm.scene) VRMUtils.deepDispose(vrm.scene); } catch (e) { /* ignore */ }
+            return;
+        }
         console.log('[synth_webui] ✓ VRM object created');
         console.log('[synth_webui] VRM object:', vrm);
         console.log('[synth_webui] VRM.scene:', vrm?.scene);
@@ -6624,12 +6641,17 @@ async function loadDefaultAnimations(vrm) {
 async function refreshModels() {
     try {
         console.log('[synth_webui] refreshModels called - fetching active VRM');
+        const refreshSeq = ++__synthRefreshSeq;
         const response = await fetch('/api/vrm/active');
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
         const activeModel = await response.json();
         console.log('[synth_webui] Active VRM response:', activeModel);
+        if (refreshSeq !== __synthRefreshSeq) {
+            console.log('[synth_webui] refreshModels superseded by a newer call, ignoring this answer');
+            return;
+        }
 
         if (activeModel.name && activeModel.url) {
             console.log(`[synth_webui] Loading active VRM: ${activeModel.name} from ${activeModel.url}`);

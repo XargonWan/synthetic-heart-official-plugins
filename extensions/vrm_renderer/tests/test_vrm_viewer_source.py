@@ -372,3 +372,14 @@ def test_the_look_at_front_follows_the_way_the_model_looks() -> None:
     """A VRM 1.0 turned to face -Z by Karada needs lookAt.faceFront at -Z, or the eyes get 180 degrees of yaw."""
     text = VIEWER.read_text(encoding="utf-8")
     assert "if (facesMinusZ && vrm.lookAt && vrm.lookAt.faceFront) vrm.lookAt.faceFront.set(0, 0, -1);" in text
+
+
+def test_overlapping_avatar_loads_keep_only_the_newest() -> None:
+    """The skins page refreshes after an upload and again after the activation; a slow older load of a big
+    model finished last and put the previous skin back on."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "const loadSeq = ++__synthVrmLoadSeq;" in text
+    assert text.count("loadSeq !== __synthVrmLoadSeq") == 2
+    assert "refreshSeq !== __synthRefreshSeq" in text
+    # the guard sits before the scene is touched
+    assert text.index("loadSeq !== __synthVrmLoadSeq") < text.index("scene.add(vrm.scene)")
