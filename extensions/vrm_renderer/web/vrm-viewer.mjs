@@ -6201,8 +6201,16 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
 
             console.log('[synth_webui] Loading default animations (pre-add)...');
             // Load and start idle/talk/think/write actions before adding to scene
-            await loadDefaultAnimations(vrm);
+            await loadDefaultAnimations(vrm, () => loadSeq !== __synthVrmLoadSeq);
             console.log('[synth_webui] Default animations loaded (pre-add)');
+
+            // The animations take seconds; a newer load may have started and even finished meanwhile. Adding
+            // this model now would put the previous skin back over it.
+            if (loadSeq !== __synthVrmLoadSeq) {
+                console.log(`[synth_webui] Load of ${name} superseded while loading its animations, discarding it`);
+                try { VRMUtils.deepDispose(vrm.scene); } catch (e) { /* ignore */ }
+                return;
+            }
 
             // Add VRM to scene but keep it invisible so spring bones can
             // settle from their initial T-pose before the user sees anything.
@@ -6250,6 +6258,7 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
             console.warn('[synth_webui] Warning: failed to preload animations before adding VRM:', animErr);
 
             // Ensure we add and unhide even on error to avoid invisible scene
+            if (loadSeq !== __synthVrmLoadSeq) return;
             try {
                 clearVRM();
                 scene.add(vrm.scene);
@@ -6372,7 +6381,7 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
 }
 
 // Animation loading function
-async function loadDefaultAnimations(vrm) {
+async function loadDefaultAnimations(vrm, isStale = () => false) {
     try {
         console.log('[synth_webui] Initializing AnimationHandler...');
         animationHandler = new AnimationHandler(currentMixer, vrm);
@@ -6458,6 +6467,7 @@ async function loadDefaultAnimations(vrm) {
             // entire window.  Rule: idle at full weight before anything else loads.
             await animationHandler._ensureBaseIdle(1.0, true);
             console.log('[synth_webui] ✓ Base idle bootstrapped (weight=1.0, _baseIdleAction set)');
+            if (isStale()) return;
         } catch (e) {
             console.error('[synth_webui] ✗ Base idle bootstrap failed:', e);
         }
@@ -6471,6 +6481,7 @@ async function loadDefaultAnimations(vrm) {
             if (typeof animationHandler.preloadAllAnimations === 'function') {
                 await animationHandler.preloadAllAnimations();
                 console.log('[synth_webui] ✓ Preloaded all animations');
+                if (isStale()) return;
             } else {
                 console.log('[synth_webui] preloadAllAnimations not available');
             }
@@ -6517,6 +6528,7 @@ async function loadDefaultAnimations(vrm) {
         try {
             console.log('[synth_webui] Querying fresh Karada state for Summoning bootstrap...');
             const freshSummoningState = await _fetchFreshSummoningState();
+            if (isStale()) return;
             desiredState = freshSummoningState.state;
             desiredAnimation = freshSummoningState.animation || null;
             desiredDescriptor = freshSummoningState.descriptor || null;

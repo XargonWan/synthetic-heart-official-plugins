@@ -379,7 +379,7 @@ def test_overlapping_avatar_loads_keep_only_the_newest() -> None:
     model finished last and put the previous skin back on."""
     text = VIEWER.read_text(encoding="utf-8")
     assert "const loadSeq = ++__synthVrmLoadSeq;" in text
-    assert text.count("loadSeq !== __synthVrmLoadSeq") == 2
+    assert text.count("loadSeq !== __synthVrmLoadSeq") >= 4  # after the download, the parse, the animations, the error path
     assert "refreshSeq !== __synthRefreshSeq" in text
     # the guard sits before the scene is touched
     assert text.index("loadSeq !== __synthVrmLoadSeq") < text.index("scene.add(vrm.scene)")
