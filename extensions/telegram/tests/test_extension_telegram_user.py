@@ -25,6 +25,7 @@ from core.extensions.avatar import register_avatar_api
 from core.extensions.calls import CallPorts, register_call_api
 from core.extensions.gateway import Gateway
 from core.extensions.grants import MemoryGrantStore
+from core.extensions.info import register_info_api
 from core.extensions.interfaces import (
     InterfacePorts,
     RemoteInterface,
@@ -78,6 +79,7 @@ async def rig(tmp_path: Path) -> AsyncIterator[Rig]:
     ports, grants = memory_ports(), MemoryGrantStore()
     gateway = Gateway(grants=grants)
     register_core_api(gateway, ports)
+    register_info_api(gateway, lambda: {"media_quota_bytes": 500 * 1024 * 1024})
     host, messaging = MemoryInterfaceHost(), MemoryMessaging()
     layout = RuntimeLayout(tmp_path / "extensions")
     outgoing = tmp_path / "outgoing"
@@ -622,6 +624,29 @@ class TestInbound:
         assert not getattr(wrapped, "attachments", None)
 
     @pytest.mark.asyncio
+    async def test_a_file_the_core_has_room_for_is_not_refused_by_size(
+        self, rig: Rig, tmp_path: Path
+    ) -> None:
+        """The old fixed 25 MB cap is gone: the Core's media storage decides, so a 38 MB
+        file is tried (here the fake account has no such file, so it fails to download)."""
+        await connected(rig, tmp_path)
+        rig.control.deliver(
+            **message(
+                "",
+                date=datetime.now(timezone.utc).isoformat(),
+                media={
+                    "kind": "document",
+                    "file": "missing.odt",
+                    "name": "book.odt",
+                    "size": 40_307_188,
+                },
+            )
+        )
+        await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
+        text = rig.messaging.enqueued[0]["message"].text
+        assert "the download failed" in text and "larger than" not in text
+
+    @pytest.mark.asyncio
     async def test_a_file_over_the_limit_is_reported_to_the_synth(
         self, rig: Rig, tmp_path: Path
     ) -> None:
@@ -634,14 +659,15 @@ class TestInbound:
                     "kind": "document",
                     "file": "big.odt",
                     "name": "big.odt",
-                    "size": 40_307_188,
+                    "size": 600 * 1024 * 1024,
                 },
             )
         )
         await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
         wrapped = rig.messaging.enqueued[0]["message"]
-        assert 'Attachment "big.odt" (38.4 MB)' in wrapped.text
-        assert "too large" in wrapped.text
+        assert 'Attachment "big.odt" (600.0 MB)' in wrapped.text
+        assert "larger than the media storage" in wrapped.text
+        assert "MEDIA_STORAGE_QUOTA_MB" in wrapped.text
         assert not getattr(wrapped, "attachments", None)
 
     @pytest.mark.asyncio

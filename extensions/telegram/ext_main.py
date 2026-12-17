@@ -30,6 +30,7 @@ import tl
 from synth_sdk.runtime import Context
 
 #: Files larger than this are not downloaded (the Core refuses them anyway).
+#: Used only when the Core does not say how much room it keeps for received files.
 MAX_DOWNLOAD = 25 * 1024 * 1024
 #: The media of a message that was replied to is fetched only up to this size: a reply is not
 #: always meant for the synth (the Core decides that later), so the download stays small.
@@ -206,18 +207,31 @@ class Bridge:
             return None, None
         return convert.reply_block(replied, sender), replied
 
+    async def _media_quota(self) -> int:
+        """The room the Core keeps for received files, all interfaces together. A Core
+        that does not say (older, or the permission not granted yet) gets the old 25 MB."""
+        try:
+            value = (await self.ctx.core.get()).get("media_quota_bytes")
+        except Exception:  # noqa: BLE001 - never stop a message for a missing fact
+            value = None
+        return value if isinstance(value, int) and value >= 0 else MAX_DOWNLOAD
+
     async def _download(
         self,
         raw: Any,
         name: str,
         *,
-        limit: int = MAX_DOWNLOAD,
+        limit: int | None = None,
         failures: list[dict[str, Any]] | None = None,
     ) -> Path | None:
         """Save the media of ``raw``. A file that cannot be had is added to ``failures``
         so the Core tells the synth it is missing."""
         doc = getattr(raw, "document", None) or getattr(raw, "file", None)
         size = getattr(doc, "size", None)
+        quota = await self._media_quota()
+        # What came with the message itself is limited by the Core's media storage only;
+        # what is merely quoted keeps its own smaller cap.
+        limit = quota if limit is None else min(limit, quota)
         if isinstance(size, int) and size > limit:
             self.ctx.log.warning(f"skipping {name}: {size} bytes")
             if failures is not None:

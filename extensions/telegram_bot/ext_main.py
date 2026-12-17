@@ -33,7 +33,11 @@ from synth_sdk.runtime import Context
 BACKOFF_START = 1.0
 BACKOFF_MAX = 60.0
 #: Files larger than this are not downloaded (the Core refuses them anyway).
+#: Used only when the Core does not say how much room it keeps for received files.
 MAX_DOWNLOAD = 25 * 1024 * 1024
+#: The Bot API does not let a bot download a file bigger than this, whatever the Core
+#: would keep (Telegram's own limit on ``getFile``).
+PLATFORM_DOWNLOAD = 20 * 1024 * 1024
 #: The media of a message that was replied to is fetched only up to this size: a reply is not
 #: always meant for the synth (the Core decides that later), so the download stays small.
 MAX_QUOTED_DOWNLOAD = 10 * 1024 * 1024
@@ -104,20 +108,42 @@ class Bridge:
                 with contextlib.suppress(OSError):
                     path.unlink()
 
+    async def _media_quota(self) -> int:
+        """The room the Core keeps for received files, all interfaces together. A Core
+        that does not say (older, or the permission not granted yet) gets the old 25 MB."""
+        try:
+            value = (await self.ctx.core.get()).get("media_quota_bytes")
+        except Exception:  # noqa: BLE001 - never stop a message for a missing fact
+            value = None
+        return value if isinstance(value, int) and value >= 0 else MAX_DOWNLOAD
+
     async def _download(
         self,
         ref: convert.MediaRef,
         *,
-        limit: int = MAX_DOWNLOAD,
+        limit: int | None = None,
         failures: list[dict[str, Any]] | None = None,
     ) -> Path | None:
         """Save ``ref``. A file that cannot be had is added to ``failures`` so the Core
         tells the synth it is missing."""
+        quota = await self._media_quota()
+        limit = quota if limit is None else min(limit, quota)
         if ref.size is not None and ref.size > limit:
             self.ctx.log.warning(f"skipping {ref.filename}: {ref.size} bytes")
             if failures is not None:
                 failures.append(
                     {"filename": ref.filename, "reason": "too_large", "size": ref.size}
+                )
+            return None
+        if ref.size is not None and ref.size > PLATFORM_DOWNLOAD:
+            self.ctx.log.warning(f"skipping {ref.filename}: over the Bot API limit")
+            if failures is not None:
+                failures.append(
+                    {
+                        "filename": ref.filename,
+                        "reason": "platform_limit",
+                        "size": ref.size,
+                    }
                 )
             return None
         target = self.ctx.inbox_path(ref.filename)

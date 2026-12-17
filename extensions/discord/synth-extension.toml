@@ -7,6 +7,13 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.11"
+date = "2026-12-17"
+notes = [
+    "The 25 MB limit per file is gone: the Core keeps one media storage for every interface (500 MB by default, a setting), and a file is only refused when it is bigger than that, so the synth can tell the person they can raise it. Asks the Core for the room, so it now declares the core.info permission; without it, or on an older Core, it keeps the old 25 MB.",
+]
+
+[[changelog]]
 version = "0.2.10"
 date = "2026-12-17"
 notes = [
@@ -107,7 +114,7 @@ voice_format = "ogg_opus"         # a Discord voice message is Ogg/Opus
 actions = ["join_voice_discord", "leave_voice_discord"]
 
 [permissions]
-capabilities = ["log", "config", "stats", "interfaces.register", "interfaces.inbound", "avatar", "calls", "commands.register"]
+capabilities = ["log", "config", "stats", "core.info", "interfaces.register", "interfaces.inbound", "avatar", "calls", "commands.register"]
 network = ["discord.com:443", "*.discord.gg:443", "*.discordapp.com:443", "*.discordapp.net:443"]
 
 [python]

@@ -7,6 +7,13 @@ description = "Chat and take voice calls through a Telegram user account (Teleth
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.10"
+date = "2026-12-17"
+notes = [
+    "The 25 MB limit per file is gone: the Core keeps one media storage for every interface (500 MB by default, a setting), and a file is only refused when it is bigger than that, so the synth can tell the person they can raise it. Asks the Core for the room, so it now declares the core.info permission; without it, or on an older Core, it keeps the old 25 MB.",
+]
+
+[[changelog]]
 version = "0.1.9"
 date = "2026-12-17"
 notes = [
@@ -92,6 +99,7 @@ actions = ["answer_call_telegram"]
 
 [permissions]
 capabilities = [
+    "core.info",
   "log", "config", "stats", "storage",
   "interfaces.register", "interfaces.inbound", "avatar",
   "calls", "ui.panel",

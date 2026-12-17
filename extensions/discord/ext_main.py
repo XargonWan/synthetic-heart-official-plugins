@@ -102,6 +102,15 @@ class Bridge:
             self.ctx.stats.incr("errors", kind="inbound")
             self.ctx.log.error(f"inbound {message.id}: {type(exc).__name__}: {exc}")
 
+    async def _media_quota(self) -> int:
+        """The room the Core keeps for received files, all interfaces together. A Core
+        that does not say (older, or the permission not granted yet) gets the old 25 MB."""
+        try:
+            value = (await self.ctx.core.get()).get("media_quota_bytes")
+        except Exception:  # noqa: BLE001 - never stop a message for a missing fact
+            value = None
+        return value if isinstance(value, int) and value >= 0 else convert.MAX_DOWNLOAD
+
     async def _deliver_inbound(self, message: discord.Message, me: Any) -> None:
         channel = message.channel
         guild = message.guild
@@ -136,7 +145,7 @@ class Bridge:
         voice = False
         try:
             for attachment in message.attachments:
-                if attachment.size > convert.MAX_DOWNLOAD:
+                if attachment.size > await self._media_quota():
                     unreceived.append(
                         {
                             "filename": attachment.filename,
