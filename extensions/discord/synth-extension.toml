@@ -7,6 +7,13 @@ description = "Chat with SyntH on Discord: servers, channels, threads and direct
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.10"
+date = "2026-12-17"
+notes = [
+    "When a file does not reach the synth, this interface now reports the files it did not download (too large or failed), so the Core tells the synth it never received it instead of leaving it to answer as if it had read it.",
+]
+
+[[changelog]]
 version = "0.2.9"
 date = "2026-12-09"
 notes = [

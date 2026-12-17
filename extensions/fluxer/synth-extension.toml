@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.1.7"
+date = "2026-12-17"
+notes = [
+    "When a file does not reach the synth, this interface now reports the files sent to it, which it does not hand over, so the Core tells the synth it never received it instead of leaving it to answer as if it had read it.",
+]
+
+[[changelog]]
 version = "0.1.6"
 date = "2026-12-07"
 notes = [
