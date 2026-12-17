@@ -162,10 +162,29 @@ function showVrmFallback(err) {
 }
 
 /**
+ * Tell the Karada how far the model is in loading. The loading screen is drawn by the Core from
+ * what the Karada sends, so every renderer (this one, or any other format) shows the same bar.
+ * ``progress`` is the overall 0..1, or null when the size is not known.
+ */
+function _reportLoading(stage, progress, name) {
+    try {
+        const karada = window.SynthKarada;
+        if (karada && typeof karada.reportLoading === 'function') karada.reportLoading(stage, progress, name);
+    } catch (_e) { /* the bar is cosmetic */ }
+}
+
+// Share of the overall bar taken by each step of a load: download, read, prepare, settle.
+const _LOAD_DOWNLOAD_SHARE = 0.7;
+const _LOAD_PARSED_AT = 0.75;
+const _LOAD_PREPARE_AT = 0.85;
+const _LOAD_SETTLE_AT = 0.95;
+
+/**
  * Fade out and remove the #vrm-loading-overlay element.
  * Safe to call multiple times — does nothing if the overlay is already gone.
  */
 function _hideVrmLoadingOverlay() {
+    _reportLoading('ready', 1);
     const overlay = document.getElementById('vrm-loading-overlay');
     if (!overlay) return;
     overlay.classList.add('fade-out');
@@ -6090,7 +6109,12 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
         setStatus(`Loading avatar ${name}…`, 'info');
         console.log(`[synth_webui] Calling targetLoader.loadAsync()...`);
 
-        const gltf = await targetLoader.loadAsync(cacheBusted);
+        _reportLoading('download', 0, name);
+        const gltf = await targetLoader.loadAsync(cacheBusted, (event) => {
+            if (loadSeq !== __synthVrmLoadSeq) return;
+            const known = event && event.lengthComputable && event.total > 0;
+            _reportLoading('download', known ? _LOAD_DOWNLOAD_SHARE * (event.loaded / event.total) : null, name);
+        });
 
         if (loadSeq !== __synthVrmLoadSeq) {
             console.log(`[synth_webui] Load of ${name} superseded by a newer one, discarding it`);
@@ -6098,6 +6122,7 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
             return;
         }
 
+        _reportLoading('parse', _LOAD_PARSED_AT, name);
         console.log('[synth_webui] ✓ GLTF loaded successfully');
         console.log('[synth_webui] GLTF object:', gltf);
         console.log('[synth_webui] GLTF.userData:', gltf.userData);
@@ -6159,6 +6184,7 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
         // Show the loading overlay so any residual frame from the previous
         // model is covered while the new one initialises.
         _showVrmLoadingOverlay();
+        _reportLoading('prepare', _LOAD_PREPARE_AT, name);
 
         // Hide the VRM initially to avoid visible T-pose while animations
         // are being prepared. We'll unhide after animations are ready
@@ -6203,6 +6229,7 @@ async function loadVRM(url, name, { isObjectUrl = false } = {}) {
             // Load and start idle/talk/think/write actions before adding to scene
             await loadDefaultAnimations(vrm, () => loadSeq !== __synthVrmLoadSeq);
             console.log('[synth_webui] Default animations loaded (pre-add)');
+            _reportLoading('prepare', _LOAD_SETTLE_AT, name);
 
             // The animations take seconds; a newer load may have started and even finished meanwhile. Adding
             // this model now would put the previous skin back over it.
