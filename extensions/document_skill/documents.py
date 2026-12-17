@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import formats
+
 #: A numbered heading: leading digits, optionally dotted (1, 1.2, 1.2.3), a separator, a title.
 _NUMBERED_HEADING_RE = re.compile(r"^\s*\d{1,3}(?:\.\d{1,3}){0,2}\s*[.)\-\s]\s*\S")
 #: A short standalone line that does not end with sentence punctuation reads as a heading.
@@ -93,7 +95,7 @@ def extract(
     page_end: int = 0,
     markers: bool = True,
 ) -> tuple[str, str]:
-    """``(text, error)`` of the document at ``path``, by its signature (PDF) or suffix (DOCX)."""
+    """``(text, error)`` of the document at ``path``, by its signature (PDF) or suffix."""
     try:
         with path.open("rb") as handle:
             head = handle.read(5)
@@ -107,9 +109,14 @@ def extract(
             page_end=page_end,
             markers=markers,
         )
-    if path.suffix.lower() in (".docx", ".docm"):
+    suffix = path.suffix.lower()
+    if suffix in (".docx", ".docm"):
         return extract_docx(path, max_chars=max_chars)
-    return "", "unsupported document format (expected .pdf or .docx)"
+    reader = formats.READERS.get(suffix)
+    if reader is not None:
+        text, failure = reader(path)
+        return (_cut(text, max_chars), "") if not failure else ("", failure)
+    return "", f"unsupported document format (expected {formats.SUPPORTED})"
 
 
 def detect_sections(text: str, *, max_sections: int) -> list[dict[str, str]]:

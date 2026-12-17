@@ -1,4 +1,4 @@
-"""Document skill extension: read a PDF or DOCX and split it into its sections.
+"""Document skill extension: read a PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or text file and split it into its sections.
 
 The two actions take a ``file`` field: the Core checks the path the model names, copies the file
 into this extension's data directory, passes the copy and removes it when the call returns, so
@@ -43,7 +43,7 @@ SPLIT_FIELD: dict[str, Any] = {
 SPECS: dict[str, Any] = {
     "document_extract_text": {
         "description": (
-            "Extract the text of a document (PDF or DOCX). Returns the text with page markers. "
+            "Extract the text of a document (PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or a text file). Returns the text with page markers. "
             "Use this to read a document's content before acting on it."
         ),
         "fields": {
@@ -57,7 +57,7 @@ SPECS: dict[str, Any] = {
     },
     "document_list_sections": {
         "description": (
-            "Split a document (PDF or DOCX) into its structural sections (chapters, headings) "
+            "Split a document (PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or a text file) into its structural sections (chapters, headings) "
             "and return each with its title and text. Use this to enumerate the parts of a "
             "document so you can act on each one separately."
         ),
@@ -80,7 +80,7 @@ SPECS: dict[str, Any] = {
     },
     "document_read_on_avatar": {
         "description": (
-            "Read a document (PDF or DOCX) aloud on the avatar, chapter after chapter, with "
+            "Read a document (PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or a text file) aloud on the avatar, chapter after chapter, with "
             "the synth's voice (Vox). It reads one stretch (a chapter, or a set amount of text) and "
             "then stops, and the answer says how to go on: ask the person before continuing. "
             "The sound goes to the avatar on the WebUI only, nothing is "

@@ -18,7 +18,7 @@ from core.extensions.manifest import load_manifest
 
 SRC = Path(__file__).resolve().parent.parent
 MANIFEST = load_manifest(SRC / "synth-extension.toml")
-_NAMES = ("documents", "reader", "ext_main")
+_NAMES = ("documents", "formats", "reader", "ext_main")
 
 
 def _load() -> dict[str, Any]:
@@ -148,7 +148,7 @@ def test_long_text_is_cut_and_says_so(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "name, data, fragment",
     [
-        ("a.txt", b"plain text", "unsupported"),
+        ("a.xyz", b"plain text", "unsupported"),
         ("a.docx", b"not a zip", "docx text extraction failed"),
         ("a.pdf", b"%PDF-1.4 garbage", "pdf"),
     ],
@@ -807,7 +807,7 @@ async def test_the_avatar_action_refuses_what_it_cannot_read_or_say(
         )  # one chapter at a time
         assert one["data"]["sections_found"] >= 100
         await idle(ctx)
-        txt = tmp_path / "a.txt"
+        txt = tmp_path / "a.xyz"
         txt.write_text("hello")
         bad = await ctx.handler("document_read_on_avatar", {"path": str(txt)}, {})
         assert bad["status"] == "error" and "unsupported" in bad["message"]
@@ -904,3 +904,164 @@ async def test_listing_chapters_tells_the_model_to_ask_before_sending_more(
     finally:
         ctx.stopping.set()
         await asyncio.wait_for(task, 5)
+
+
+# -- the other common formats: standard library only, real files -------------------------------------
+
+ODF_NS = (
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+    'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+    'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
+)
+
+
+def make_zip(path: Path, members: dict[str, str]) -> Path:
+    import zipfile
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, body in members.items():
+            archive.writestr(name, body)
+    return path
+
+
+def test_an_odt_is_read_with_its_headings_and_a_table(tmp_path: Path) -> None:
+    body = (
+        f"<office:document-content {ODF_NS}><office:body><office:text>"
+        "<text:h>Chapter One</text:h>"
+        "<text:p>Hello<text:s text:c='2'/>world<text:line-break/>next</text:p>"
+        "<text:p>Note<text:note><text:note-body><text:p>FOOT</text:p></text:note-body></text:note></text:p>"
+        "<table:table><table:table-row>"
+        "<table:table-cell><text:p>a</text:p></table:table-cell>"
+        "<table:table-cell><text:p>b</text:p></table:table-cell>"
+        "</table:table-row></table:table>"
+        "</office:text></office:body></office:document-content>"
+    )
+    path = make_zip(tmp_path / "book.odt", {"content.xml": body})
+    text, failure = documents.extract(path, max_chars=10_000)
+    assert failure == ""
+    assert "Chapter One" in text and "Hello  world\nnext" in text
+    assert "FOOT" not in text  # a footnote is not the running text
+    assert "a | b" in text
+    sections, _how, failure = documents.sections_of(
+        path, split="shape", max_sections=10, max_chars=10_000, markers=False
+    )
+    assert failure == "" and sections[0]["title"] == "Chapter One"
+
+
+def test_an_ods_names_its_sheets(tmp_path: Path) -> None:
+    body = (
+        f"<office:document-content {ODF_NS}><office:body><office:spreadsheet>"
+        "<table:table table:name='Budget'><table:table-row>"
+        "<table:table-cell><text:p>rent</text:p></table:table-cell>"
+        "<table:table-cell><text:p>500</text:p></table:table-cell>"
+        "</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"
+    )
+    text, failure = documents.extract(
+        make_zip(tmp_path / "b.ods", {"content.xml": body}), max_chars=1000
+    )
+    assert failure == "" and "[Sheet: Budget]" in text and "rent | 500" in text
+
+
+def test_an_epub_follows_its_spine(tmp_path: Path) -> None:
+    path = make_zip(
+        tmp_path / "b.epub",
+        {
+            "META-INF/container.xml": (
+                '<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'
+            ),
+            "OEBPS/content.opf": (
+                "<package><manifest>"
+                '<item id="a" href="one.xhtml"/><item id="b" href="two.xhtml"/>'
+                '</manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>'
+            ),
+            "OEBPS/one.xhtml": "<html><body><h1>One</h1><p>first</p></body></html>",
+            "OEBPS/two.xhtml": "<html><head><title>x</title></head><body><h1>Two</h1><p>second</p></body></html>",
+        },
+    )
+    text, failure = documents.extract(path, max_chars=1000)
+    assert failure == "" and text.index("Two") < text.index("One")
+    assert "x\n" not in text  # the <title> is not text of the book
+
+
+def test_an_rtf_is_read_with_accents_and_unicode(tmp_path: Path) -> None:
+    rtf = (
+        r"{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}{\*\generator Foo;}"
+        r"Perch\'e9 caff\'e8\par \u8364?5 {\b bold}\par}"
+    )
+    path = tmp_path / "a.rtf"
+    path.write_text(rtf, encoding="latin-1")
+    text, failure = documents.extract(path, max_chars=1000)
+    assert failure == ""
+    assert "Perché caffè" in text and "€5 bold" in text
+    assert "Arial" not in text and "Foo" not in text
+
+
+def test_an_xlsx_resolves_shared_strings_and_sheet_names(tmp_path: Path) -> None:
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    path = make_zip(
+        tmp_path / "a.xlsx",
+        {
+            "xl/workbook.xml": (
+                f'<workbook xmlns="{main}" xmlns:r="{rel}"><sheets>'
+                '<sheet name="Prices" sheetId="1" r:id="rId1"/></sheets></workbook>'
+            ),
+            "xl/_rels/workbook.xml.rels": (
+                '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'
+            ),
+            "xl/sharedStrings.xml": f'<sst xmlns="{main}"><si><t>apple</t></si></sst>',
+            "xl/worksheets/sheet1.xml": (
+                f'<worksheet xmlns="{main}"><sheetData><row>'
+                '<c t="s"><v>0</v></c><c><v>3.5</v></c></row></sheetData></worksheet>'
+            ),
+        },
+    )
+    text, failure = documents.extract(path, max_chars=1000)
+    assert failure == "" and "[Sheet: Prices]" in text and "apple | 3.5" in text
+
+
+def test_a_pptx_is_read_slide_by_slide(tmp_path: Path) -> None:
+    a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    slide = lambda t: f'<sld xmlns:a="{a}"><a:p><a:r><a:t>{t}</a:t></a:r></a:p></sld>'  # noqa: E731
+    path = make_zip(
+        tmp_path / "a.pptx",
+        {
+            "ppt/slides/slide2.xml": slide("second"),
+            "ppt/slides/slide10.xml": slide("tenth"),
+            "ppt/slides/slide1.xml": slide("first"),
+        },
+    )
+    text, failure = documents.extract(path, max_chars=1000)
+    assert failure == ""
+    assert text.index("first") < text.index("second") < text.index("tenth")
+    assert "[Slide 10]" in text
+
+
+def test_html_and_plain_text_are_read(tmp_path: Path) -> None:
+    page = tmp_path / "a.html"
+    page.write_text(
+        "<html><head><style>x{}</style></head><body><h1>T</h1><p>Hi</p><script>no()</script></body></html>"
+    )
+    text, failure = documents.extract(page, max_chars=1000)
+    assert failure == "" and text.split() == ["T", "Hi"]
+    note = tmp_path / "n.md"
+    note.write_text("# title\nbody", encoding="utf-8")
+    assert documents.extract(note, max_chars=1000) == ("# title\nbody", "")
+
+
+def test_a_broken_archive_is_an_error_text(tmp_path: Path) -> None:
+    for name in ("a.odt", "a.epub", "a.xlsx", "a.pptx"):
+        path = tmp_path / name
+        path.write_bytes(b"not a zip")
+        text, failure = documents.extract(path, max_chars=1000)
+        assert text == "" and "failed" in failure or "not a" in failure
+
+
+def test_an_archive_member_that_expands_past_the_limit_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fmt = documents.formats
+    monkeypatch.setattr(fmt, "MAX_MEMBER_BYTES", 100)
+    path = make_zip(tmp_path / "bomb.odt", {"content.xml": "<a>" + "x" * 5000 + "</a>"})
+    text, failure = fmt.extract_odf(path)
+    assert text == "" and "too large" in failure

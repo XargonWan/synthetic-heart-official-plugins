@@ -3,8 +3,15 @@ schema = 1
 [extension]
 id = "official/document_skill"
 name = "Document Skill"
-description = "Read a PDF or DOCX and split it into its chapters, so the synth can act on each part: summarise, quote, or send one spoken message per chapter."
+description = "Read a PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or text file and split it into its chapters, so the synth can act on each part: summarise, quote, or send one spoken message per chapter."
 author = "XargonWan"
+
+[[changelog]]
+version = "0.2.0"
+date = "2026-12-17"
+notes = [
+    "Also reads OpenDocument (ODT, ODS, ODP), EPUB, RTF, XLSX, PPTX, HTML and plain text files (TXT, MD, CSV, JSON...), with the standard library only: no new dependency.",
+]
 
 [[changelog]]
 version = "0.1.1"

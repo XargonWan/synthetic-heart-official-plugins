@@ -1,6 +1,6 @@
 # Document Skill
 
-Lets the synth read the content of a **PDF or DOCX**, split it into its chapters so it can act on
+Lets the synth read the content of a document (**PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or a text file**), split it into its chapters so it can act on
 each part separately (summarise, quote, send one spoken message per chapter), and read it aloud on
 the avatar.
 
@@ -30,6 +30,23 @@ Never by words, so documents in any language work.
 that is cut, at a paragraph or sentence, into parts titled `Title (part 2/3)`.
 
 A scanned PDF with no text layer has nothing to read.
+
+## Formats
+
+| Format | Read as |
+|--------|---------|
+| PDF | the text layer, with `[Page N]` markers (`pypdf`) |
+| DOCX | the paragraphs (`python-docx`) |
+| ODT, ODS, ODP | `content.xml`: headings, paragraphs, table rows; a spreadsheet's sheets as `[Sheet: name]`; footnotes and comments are left out |
+| EPUB | the chapters in the order of the book's spine |
+| RTF | the text, with accents and Unicode; fonts, styles and pictures are skipped |
+| XLSX | each sheet as `[Sheet: name]`, one line per row |
+| PPTX | `[Slide N]`, then one line per paragraph |
+| HTML, TXT, MD, CSV, TSV, JSON, XML, LOG, YAML, INI, TOML | the text |
+
+Everything but PDF and DOCX needs only the Python standard library. The old binary formats
+(DOC, XLS, PPT) are not read: save them as DOCX, XLSX or PPTX first. An archive member is read up
+to a size limit, so a booby-trapped file cannot fill the memory.
 
 ## Reading a document aloud
 
