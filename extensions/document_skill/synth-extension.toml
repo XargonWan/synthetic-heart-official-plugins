@@ -7,6 +7,14 @@ description = "Read a PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or text file a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.1"
+date = "2026-12-17"
+notes = [
+    "A long text is read in parts: document_extract_text returns 12000 characters at a time (max_chars up to 55000) and says offset, next_offset, total_parts and parts_left, so the synth can tell the person how long it is and go on from where it stopped. Before, a long ODT, EPUB or RTF could only be read from its start, cut at max_chars.",
+    "The text of the last document read is kept for the next part, so reading a book part by part does not read the whole file again each time.",
+]
+
+[[changelog]]
 version = "0.2.0"
 date = "2026-12-17"
 notes = [

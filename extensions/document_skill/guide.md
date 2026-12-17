@@ -31,6 +31,15 @@ that is cut, at a paragraph or sentence, into parts titled `Title (part 2/3)`.
 
 A scanned PDF with no text layer has nothing to read.
 
+## Long documents
+
+A long text comes in parts of 12000 characters (`max_chars` up to 55000). Each answer says
+`offset`, `next_offset`, `total_parts` and `parts_left`: pass `next_offset` as `offset` to go on.
+The synth therefore knows how long the rest will take and says so before it starts. Reading is
+by characters, so the same cursor works for every format; a PDF can still be limited to pages
+with `page_start` and `page_end`. What is not built yet is a reading that keeps notes of the
+whole work: see `docs/plugin_platform/document_study_design.rst` in the Core.
+
 ## Formats
 
 | Format | Read as |

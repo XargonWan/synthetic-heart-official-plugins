@@ -9,7 +9,9 @@ Failures are returned as an error text, never raised: the model reads them.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,80 @@ def _cut(content: str, max_chars: int) -> str:
     if len(content) > max_chars:
         return content[:max_chars] + "\n... (truncated)"
     return content
+
+
+#: Enough to hold any text the readers gather; the window below does the cutting.
+WHOLE_TEXT = 50_000_000
+_CACHE_LIMIT_CHARS = 8_000_000
+_cache_lock = threading.Lock()
+_cache: dict[tuple[str, int, int], str] = {}
+
+
+def _digest(path: Path) -> str:
+    """What the file *is*: the Core hands each call a fresh copy, so its name says nothing."""
+    hasher = hashlib.blake2b(digest_size=16)
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            hasher.update(block)
+    return hasher.hexdigest()
+
+
+def whole_text(
+    path: Path, *, page_start: int = 1, page_end: int = 0, markers: bool = True
+) -> tuple[str, str]:
+    """``(text, error)``: all of the document's text, kept for the next call.
+
+    Reading a book part after part would otherwise read the whole file again for every part.
+    One entry is kept (the last document read), and only when it is of a reasonable size.
+    """
+    try:
+        key = (_digest(path), page_start, page_end)
+    except OSError as exc:
+        return "", f"cannot read file: {exc}"
+    with _cache_lock:
+        if key in _cache:
+            return _cache[key], ""
+    text, failure = extract(
+        path,
+        max_chars=WHOLE_TEXT,
+        page_start=page_start,
+        page_end=page_end,
+        markers=markers,
+    )
+    if not failure and len(text) <= _CACHE_LIMIT_CHARS:
+        with _cache_lock:
+            _cache.clear()
+            _cache[key] = text
+    return text, failure
+
+
+def window(text: str, offset: int, max_chars: int) -> dict[str, Any]:
+    """One part of ``text``: from ``offset``, at most ``max_chars``, cut where a paragraph, a
+    line or a sentence ends when one is near the end of the part (the last fifth).
+
+    ``next_offset`` is where the following part starts, ``None`` when this is the last one;
+    ``parts_left`` counts the parts still to read at this size, so whoever reads knows how
+    long the rest will take.
+    """
+    total = len(text)
+    start = min(max(0, offset), total)
+    end = min(total, start + max_chars)
+    if end < total:
+        floor = start + (max_chars * 4) // 5
+        for separator in ("\n\n", "\n", ". "):
+            found = text.rfind(separator, floor, end)
+            if found != -1:
+                end = found + len(separator)
+                break
+    left = total - end
+    return {
+        "content": text[start:end],
+        "offset": start,
+        "next_offset": end if end < total else None,
+        "total_chars": total,
+        "total_parts": -(-total // max_chars) if total else 0,
+        "parts_left": -(-left // max_chars) if left > 0 else 0,
+    }
 
 
 def extract_pdf(

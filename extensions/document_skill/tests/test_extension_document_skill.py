@@ -1065,3 +1065,80 @@ def test_an_archive_member_that_expands_past_the_limit_is_refused(
     path = make_zip(tmp_path / "bomb.odt", {"content.xml": "<a>" + "x" * 5000 + "</a>"})
     text, failure = fmt.extract_odf(path)
     assert text == "" and "too large" in failure
+
+
+# -- a long text comes in parts, with a cursor ------------------------------------------------------
+
+
+def test_a_window_cuts_at_a_paragraph_when_one_is_near_the_end() -> None:
+    text = ("a" * 90 + "\n\n") * 5
+    part = documents.window(text, 0, 100)
+    assert part["content"] == "a" * 90 + "\n\n" and part["next_offset"] == 92
+    assert part["total_chars"] == len(text) and part["parts_left"] == 4
+    assert documents.window("short", 0, 100)["next_offset"] is None
+    # no break near the end: a hard cut
+    assert documents.window("x" * 250, 0, 100)["next_offset"] == 100
+
+
+def test_parts_put_back_together_are_the_whole_text(tmp_path: Path) -> None:
+    import zipfile
+
+    paragraphs = [f"Paragraph {n}: " + "word " * 40 for n in range(1, 61)]
+    body = (
+        f"<office:document-content {ODF_NS}><office:body><office:text>"
+        + "".join(f"<text:p>{p}</text:p>" for p in paragraphs)
+        + "</office:text></office:body></office:document-content>"
+    )
+    path = tmp_path / "novel.odt"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("content.xml", body)
+    whole, failure = documents.extract(path, max_chars=10_000_000)
+    assert failure == "" and len(whole) > 12_000
+
+    pieces: list[str] = []
+    offset, lefts = 0, []
+    for _ in range(50):
+        answer = ext.read_text(path, {"max_chars": 3000, "offset": offset})
+        assert answer["status"] == "ok"
+        data = answer["data"]
+        pieces.append(data["content"])
+        lefts.append(data["parts_left"])
+        if data["next_offset"] is None:
+            break
+        assert f"offset={data['next_offset']}" in answer["message"]
+        offset = data["next_offset"]
+    assert "".join(pieces) == whole  # nothing lost, nothing read twice
+    assert lefts == sorted(lefts, reverse=True) and lefts[-1] == 0
+    assert (
+        ext.read_text(path, {"max_chars": 3000})["data"]["total_parts"]
+        == data["total_parts"]
+    )
+
+
+def test_an_offset_past_the_end_is_an_error_and_the_default_part_is_small(
+    tmp_path: Path,
+) -> None:
+    note = tmp_path / "n.txt"
+    note.write_text("word " * 6000)  # 30000 characters
+    answer = ext.read_text(note, {})
+    assert answer["data"]["chars"] <= 12_000 and answer["data"]["next_offset"]
+    late = ext.read_text(note, {"offset": 99_999})
+    assert late["status"] == "error" and "past the end" in late["message"]
+
+
+def test_the_text_is_read_once_for_all_its_parts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    documents._cache.clear()  # noqa: SLF001 - an earlier test read the same text
+    note = tmp_path / "n.txt"
+    note.write_text("word " * 6000)
+    calls = []
+    real = documents.extract
+    monkeypatch.setattr(
+        documents, "extract", lambda *a, **k: calls.append(1) or real(*a, **k)
+    )
+    first = ext.read_text(note, {})
+    copy = tmp_path / "other_name.txt"  # the Core hands every call a fresh copy
+    copy.write_bytes(note.read_bytes())
+    second = ext.read_text(copy, {"offset": first["data"]["next_offset"]})
+    assert second["status"] == "ok" and len(calls) == 1

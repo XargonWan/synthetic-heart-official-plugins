@@ -18,6 +18,9 @@ from synth_sdk.runtime import Context
 
 #: What the Core takes in an answer's ``data`` is 64,000 bytes; stay well under it.
 MAX_ANSWER_CHARS = 55_000
+#: One part of a long document: what a web engine reads in one go (the Core itself puts
+#: 12000 characters of a PDF in a turn).
+READ_PART_CHARS = 12_000
 
 #: A stretch of reading ends after about this many characters unless the setting says otherwise.
 DEFAULT_PAUSE_CHARS = 6000
@@ -44,11 +47,26 @@ SPECS: dict[str, Any] = {
     "document_extract_text": {
         "description": (
             "Extract the text of a document (PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX, HTML or a text file). Returns the text with page markers. "
-            "Use this to read a document's content before acting on it."
+            "Use this to read a document's content before acting on it. A long document comes "
+            "in parts: the answer says how many parts there are and how many are left, and "
+            "next_offset is where to go on (pass it as offset). Tell the person it is long "
+            "before you start, and how far you are as you go."
         ),
         "fields": {
             "path": {"type": "file", "description": "The document to read."},
-            "max_chars": {"type": "integer", "optional": True},
+            "max_chars": {
+                "type": "integer",
+                "optional": True,
+                "description": (
+                    "Characters in one part (default 12000, at most 55000). Take a bigger "
+                    "part only if you can read it in one go."
+                ),
+            },
+            "offset": {
+                "type": "integer",
+                "optional": True,
+                "description": "Where the part starts, in characters (0 = the beginning): the next_offset of the previous part.",
+            },
             "page_start": {"type": "integer", "optional": True},
             "page_end": {"type": "integer", "optional": True},
         },
@@ -134,20 +152,34 @@ def error(reason: str) -> dict[str, Any]:
 
 def read_text(path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     max_chars = documents.clamp(
-        payload.get("max_chars"), 60_000, low=500, high=MAX_ANSWER_CHARS
+        payload.get("max_chars"), READ_PART_CHARS, low=500, high=MAX_ANSWER_CHARS
     )
-    content, failure = documents.extract(
+    offset = documents.clamp(payload.get("offset"), 0, low=0, high=2_000_000_000)
+    text, failure = documents.whole_text(
         path,
-        max_chars=max_chars,
         page_start=documents.clamp(payload.get("page_start"), 1, low=1, high=1_000_000),
         page_end=documents.clamp(payload.get("page_end"), 0, low=0, high=1_000_000),
     )
     if failure:
         return error(failure)
+    if offset >= len(text) > 0:
+        return error(f"offset is past the end of the text ({len(text)} characters)")
+    part = documents.window(text, offset, max_chars)
+    content = part["content"]
+    if part["next_offset"] is None:
+        message = f"{len(content)} characters, the end of the text"
+        if part["offset"]:
+            message += " (last part)"
+    else:
+        message = (
+            f"{len(content)} characters, from {part['offset']} of {part['total_chars']}; "
+            f"{part['parts_left']} more part(s) of this size. To go on, call again with "
+            f"offset={part['next_offset']}"
+        )
     return {
         "status": "ok",
-        "message": f"{len(content)} characters",
-        "data": {"chars": len(content), "content": content},
+        "message": message,
+        "data": {"chars": len(content), **part},
     }
 
 
