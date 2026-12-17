@@ -616,9 +616,33 @@ class TestInbound:
         )
         await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
         wrapped = rig.messaging.enqueued[0]["message"]
-        assert wrapped.text == "see attached" and not getattr(
-            wrapped, "attachments", None
+        # the Core tells the synth the file is missing, once, for every interface
+        assert wrapped.text.startswith('see attached\n\n[Attachment "a.pdf"')
+        assert "the download failed" in wrapped.text
+        assert not getattr(wrapped, "attachments", None)
+
+    @pytest.mark.asyncio
+    async def test_a_file_over_the_limit_is_reported_to_the_synth(
+        self, rig: Rig, tmp_path: Path
+    ) -> None:
+        await connected(rig, tmp_path)
+        rig.control.deliver(
+            **message(
+                "",
+                date=datetime.now(timezone.utc).isoformat(),
+                media={
+                    "kind": "document",
+                    "file": "big.odt",
+                    "name": "big.odt",
+                    "size": 40_307_188,
+                },
+            )
         )
+        await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
+        wrapped = rig.messaging.enqueued[0]["message"]
+        assert 'Attachment "big.odt" (38.4 MB)' in wrapped.text
+        assert "too large" in wrapped.text
+        assert not getattr(wrapped, "attachments", None)
 
     @pytest.mark.asyncio
     async def test_a_message_delivered_twice_is_handled_once(

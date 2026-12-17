@@ -269,6 +269,30 @@ class TestInbound:
         }
 
     @pytest.mark.asyncio
+    async def test_a_file_event_is_reported_as_a_file_that_did_not_arrive(self) -> None:
+        b, _c, ctx = bridge()
+        await b.on_message(
+            room(),
+            message(
+                "holiday.odt",
+                msgtype="m.file",
+                info={"size": 40_307_188},
+            ),
+        )
+        # a caption travels as the text, the file name from ``filename``
+        await b.on_message(
+            room(),
+            message("look at this", msgtype="m.image", filename="cat.png"),
+        )
+        first, second = ctx.inbound
+        assert first["text"] == ""
+        assert first["unreceived"] == [
+            {"filename": "holiday.odt", "reason": "not_handled", "size": 40_307_188}
+        ]
+        assert second["text"] == "look at this"
+        assert second["unreceived"][0]["filename"] == "cat.png"
+
+    @pytest.mark.asyncio
     async def test_own_empty_and_foreign_room_messages_are_ignored(self) -> None:
         b, _c, ctx = bridge({"MATRIX_ALLOWED_ROOMS": "!ok:hs"})
         await b.on_message(room("!ok:hs"), message("mine", sender="@synth:hs"))

@@ -108,9 +108,10 @@ class Bridge:
         attachments: list[dict[str, Any]] = []
         try:
             quoted: list[dict[str, Any]] = []
+            unreceived: list[dict[str, Any]] = []
             if not backlog:
                 for kind, name, mime in media:
-                    saved = await self._download(raw, name)
+                    saved = await self._download(raw, name, failures=unreceived)
                     if saved is not None:
                         files.append(saved)
                         attachments.append(
@@ -163,6 +164,7 @@ class Bridge:
                     convert.INTERFACE_ID,
                     path,
                     attachments=attachments or None,
+                    unreceived=unreceived or None,
                     is_voice_input=convert.is_spoken(raw),
                     **message,
                 )
@@ -205,12 +207,21 @@ class Bridge:
         return convert.reply_block(replied, sender), replied
 
     async def _download(
-        self, raw: Any, name: str, *, limit: int = MAX_DOWNLOAD
+        self,
+        raw: Any,
+        name: str,
+        *,
+        limit: int = MAX_DOWNLOAD,
+        failures: list[dict[str, Any]] | None = None,
     ) -> Path | None:
+        """Save the media of ``raw``. A file that cannot be had is added to ``failures``
+        so the Core tells the synth it is missing."""
         doc = getattr(raw, "document", None) or getattr(raw, "file", None)
         size = getattr(doc, "size", None)
         if isinstance(size, int) and size > limit:
             self.ctx.log.warning(f"skipping {name}: {size} bytes")
+            if failures is not None:
+                failures.append({"filename": name, "reason": "too_large", "size": size})
             return None
         target = self.ctx.inbox_path(name)
         try:
@@ -219,6 +230,8 @@ class Bridge:
             self.ctx.log.warning(f"cannot download {name}: {type(exc).__name__}: {exc}")
             with contextlib.suppress(OSError):
                 Path(target).unlink()
+            if failures is not None:
+                failures.append({"filename": name, "reason": "download_failed"})
             return None
         return saved
 

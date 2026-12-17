@@ -57,8 +57,9 @@ class Bridge:
         files: list[Path] = []
         attachments: list[dict[str, Any]] = []
         try:
+            unreceived: list[dict[str, Any]] = []
             for ref in item.media:
-                saved = await self._download(ref)
+                saved = await self._download(ref, failures=unreceived)
                 if saved is not None:
                     files.append(saved)
                     attachments.append(
@@ -91,6 +92,7 @@ class Bridge:
                 convert.INTERFACE_ID,
                 item.path,
                 attachments=attachments or None,
+                unreceived=unreceived or None,
                 **kwargs,
             )
             self.ctx.stats.incr("inbound")
@@ -103,10 +105,20 @@ class Bridge:
                     path.unlink()
 
     async def _download(
-        self, ref: convert.MediaRef, *, limit: int = MAX_DOWNLOAD
+        self,
+        ref: convert.MediaRef,
+        *,
+        limit: int = MAX_DOWNLOAD,
+        failures: list[dict[str, Any]] | None = None,
     ) -> Path | None:
+        """Save ``ref``. A file that cannot be had is added to ``failures`` so the Core
+        tells the synth it is missing."""
         if ref.size is not None and ref.size > limit:
             self.ctx.log.warning(f"skipping {ref.filename}: {ref.size} bytes")
+            if failures is not None:
+                failures.append(
+                    {"filename": ref.filename, "reason": "too_large", "size": ref.size}
+                )
             return None
         target = self.ctx.inbox_path(ref.filename)
         try:
@@ -118,6 +130,8 @@ class Bridge:
             )
             with contextlib.suppress(OSError):
                 Path(target).unlink()
+            if failures is not None:
+                failures.append({"filename": ref.filename, "reason": "download_failed"})
             return None
         return Path(target)
 

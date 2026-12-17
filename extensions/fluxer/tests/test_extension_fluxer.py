@@ -265,6 +265,23 @@ class TestInbound:
         assert [m["message"].text for m in rig.messaging.enqueued] == ["real"]
 
     @pytest.mark.asyncio
+    async def test_a_file_is_reported_to_the_synth_as_not_received(
+        self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
+    ) -> None:
+        await fluxer.dispatch(
+            "MESSAGE_CREATE",
+            message(
+                "",
+                message_id="310",
+                attachments=[{"filename": "book.odt", "size": 40_307_188}],
+            ),
+        )
+        await wait_until(lambda: rig.messaging.enqueued)
+        text = rig.messaging.enqueued[0]["message"].text
+        assert 'Attachment "book.odt" (38.4 MB)' in text
+        assert "does not hand files over" in text
+
+    @pytest.mark.asyncio
     async def test_commands_are_answered_by_the_core(
         self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
     ) -> None:

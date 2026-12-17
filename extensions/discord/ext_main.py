@@ -132,13 +132,32 @@ class Bridge:
         replied_to_bot = replied is not None and replied.author.id == me.id
         files: list[Path] = []
         attachments: list[dict[str, Any]] = []
+        unreceived: list[dict[str, Any]] = []
         voice = False
         try:
             for attachment in message.attachments:
                 if attachment.size > convert.MAX_DOWNLOAD:
+                    unreceived.append(
+                        {
+                            "filename": attachment.filename,
+                            "reason": "too_large",
+                            "size": attachment.size,
+                        }
+                    )
                     continue
                 target = self.ctx.inbox_path(attachment.filename)
-                target.write_bytes(await attachment.read())
+                try:
+                    target.write_bytes(await attachment.read())
+                except Exception as exc:  # noqa: BLE001 - the text must still get through
+                    self.ctx.log.warning(
+                        f"cannot download {attachment.filename}: {type(exc).__name__}"
+                    )
+                    with contextlib.suppress(OSError):
+                        target.unlink()
+                    unreceived.append(
+                        {"filename": attachment.filename, "reason": "download_failed"}
+                    )
+                    continue
                 files.append(target)
                 mime = attachment.content_type or "application/octet-stream"
                 attachments.append(
@@ -216,6 +235,7 @@ class Bridge:
                 skip_mention_check=voice,
                 timestamp=message.created_at.isoformat(),
                 attachments=attachments or None,
+                unreceived=unreceived or None,
             )
             self.ctx.stats.incr("inbound")
         finally:

@@ -45,7 +45,22 @@ class Bridge:
             return  # another bot: no loops
         text = message.get("content") or ""
         channel = message.get("channel_id")
-        if not isinstance(text, str) or not text.strip() or channel is None:
+        # This interface does not fetch inbound files: say which ones were sent, so the
+        # Core tells the synth it did not receive them.
+        unreceived = [
+            {
+                "filename": str(item.get("filename") or "attachment"),
+                "reason": "not_handled",
+                "size": item.get("size"),
+            }
+            for item in (message.get("attachments") or [])
+            if isinstance(item, dict)
+        ]
+        if (
+            not isinstance(text, str)
+            or (not text.strip() and not unreceived)
+            or channel is None
+        ):
             return
         channel = str(channel)
         guild = message.get("guild_id")
@@ -68,6 +83,7 @@ class Bridge:
                 chat_title=channel,
                 reply_to=convert.reply_block(message),
                 timestamp=message.get("timestamp"),
+                unreceived=unreceived or None,
             )
             self.ctx.stats.incr("inbound")
         except Exception as exc:  # noqa: BLE001

@@ -28,12 +28,18 @@ try:  # the library is in lib/ in a real install
         InviteMemberEvent,
         LocalProtocolError,
         LoginResponse,
+        RoomEncryptedMedia,
+        RoomMessageMedia,
         RoomMessageNotice,
         RoomMessageText,
         UploadResponse,
     )
 except ImportError:  # pragma: no cover - only in a broken install
     AsyncClient = None  # type: ignore[assignment,misc]
+
+
+#: The ``msgtype`` of a Matrix event that carries a file.
+_MEDIA_TYPES = ("m.image", "m.file", "m.audio", "m.video")
 
 
 class Bridge:
@@ -88,7 +94,14 @@ class Bridge:
             return
         text = getattr(event, "body", "") or ""
         room_id = getattr(room, "room_id", None)
-        if not text.strip() or not room_id:
+        source = getattr(event, "source", {}) or {}
+        content = source.get("content", {}) if isinstance(source, dict) else {}
+        unreceived = self._unreceived(content, text)
+        if unreceived:
+            # A file message: its ``body`` is the file name (or the caption), not text.
+            filename = str(content.get("filename") or "")
+            text = text if filename and text != filename else ""
+        if (not text.strip() and not unreceived) or not room_id:
             return
         alias = getattr(room, "canonical_alias", None)
         if not convert.room_allowed(self.allowed_rooms, room_id, alias):
@@ -112,8 +125,6 @@ class Bridge:
             if stamp is not None
             else datetime.now(tz=timezone.utc)
         )
-        source = getattr(event, "source", {}) or {}
-        content = source.get("content", {}) if isinstance(source, dict) else {}
         rel = content.get("m.relates_to", {}) if isinstance(content, dict) else {}
         thread_event = (
             rel.get("event_id")
@@ -152,11 +163,30 @@ class Bridge:
                 reply_to=reply_block,
                 timestamp=when.isoformat(),
                 human_count=member_count,
+                unreceived=unreceived or None,
             )
             self.ctx.stats.incr("inbound")
         except Exception as exc:  # noqa: BLE001
             self.ctx.stats.incr("errors", kind="inbound")
             self.ctx.log.error(f"inbound: {type(exc).__name__}: {exc}")
+
+    @staticmethod
+    def _unreceived(content: Any, body: str) -> list[dict[str, Any]]:
+        """The file a media event carries, for the Core to tell the synth it never got it.
+        This interface does not fetch inbound files. A media event is told by its
+        ``msgtype`` (the protocol's own enum), never by its text."""
+        if not isinstance(content, dict) or content.get("msgtype") not in _MEDIA_TYPES:
+            return []
+        info = content.get("info")
+        size = info.get("size") if isinstance(info, dict) else None
+        name = str(content.get("filename") or body or "file")
+        return [
+            {
+                "filename": name,
+                "reason": "not_handled",
+                "size": size if isinstance(size, int) else None,
+            }
+        ]
 
     # ------------------------------------------------------------- outbound
 
@@ -385,6 +415,9 @@ async def main(ctx: Context) -> None:
     bridge = Bridge(ctx, client, settings)
     client.add_event_callback(bridge.on_message, RoomMessageText)
     client.add_event_callback(bridge.on_message, RoomMessageNotice)
+    # a file, plain or encrypted: it arrives as an event too, so the synth can be told
+    client.add_event_callback(bridge.on_message, RoomMessageMedia)
+    client.add_event_callback(bridge.on_message, RoomEncryptedMedia)
     # nio dispatches invitations through the same callback list (its stubs say Event only)
     client.add_event_callback(bridge.on_invite, InviteMemberEvent)  # ty: ignore[invalid-argument-type]
     ctx.interfaces.on_send_message(bridge.send)
