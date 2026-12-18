@@ -7,6 +7,13 @@ description = "Chat with SyntH through a Telegram bot (BotFather token)."
 author = "XargonWan"
 
 [[changelog]]
+version = "0.2.4"
+date = "2026-12-18"
+notes = [
+    "The 10 MB cap on the media of a message being replied to is gone: it follows the same rule as a file sent directly (the Core's media storage), and one that cannot be had is reported to the Core so the synth says it did not see it, instead of being dropped silently.",
+]
+
+[[changelog]]
 version = "0.2.3"
 date = "2026-12-17"
 notes = [

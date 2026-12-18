@@ -38,9 +38,6 @@ MAX_DOWNLOAD = 25 * 1024 * 1024
 #: The Bot API does not let a bot download a file bigger than this, whatever the Core
 #: would keep (Telegram's own limit on ``getFile``).
 PLATFORM_DOWNLOAD = 20 * 1024 * 1024
-#: The media of a message that was replied to is fetched only up to this size: a reply is not
-#: always meant for the synth (the Core decides that later), so the download stays small.
-MAX_QUOTED_DOWNLOAD = 10 * 1024 * 1024
 #: Longest wait honoured for a Telegram flood-control answer.
 MAX_RETRY_AFTER = 30.0
 
@@ -80,7 +77,7 @@ class Bridge:
                 # media, so it travels with the quoted message (the Core files what it sees
                 # in it under that message, and drops it if the reply was not for the synth).
                 for ref in item.quoted_media:
-                    saved = await self._download(ref, limit=MAX_QUOTED_DOWNLOAD)
+                    saved = await self._download(ref, failures=unreceived)
                     if saved is not None:
                         files.append(saved)
                         quoted.append(
