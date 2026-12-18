@@ -503,7 +503,7 @@ class TestInbound:
         assert not hasattr(wrapped, "media_source_message_id")
 
     @pytest.mark.asyncio
-    async def test_a_quoted_file_that_is_too_big_is_left_where_it_is(
+    async def test_a_quoted_file_over_the_media_storage_is_reported_not_dropped(
         self, rig: Rig, tmp_path: Path
     ) -> None:
         await connected(rig, tmp_path)
@@ -512,7 +512,7 @@ class TestInbound:
             "kind": "document",
             "file": "big.bin",
             "name": "big.bin",
-            "size": 11 * 1024 * 1024,
+            "size": 600 * 1024 * 1024,
         }
         rig.control.deliver(
             **message(
@@ -524,7 +524,10 @@ class TestInbound:
         await wait_for(lambda: rig.messaging.enqueued, what="queued", rig=rig)
         wrapped = rig.messaging.enqueued[0]["message"]
         assert not getattr(wrapped, "attachments", None)
-        assert wrapped.text == "thoughts?"
+        # Same rule as a file sent directly: only the Core's media storage limits it, and
+        # the synth is told when the file could not be had.
+        assert wrapped.text.startswith("thoughts?")
+        assert 'Attachment "big.bin"' in wrapped.text
 
     @pytest.mark.asyncio
     async def test_commands_are_answered_by_the_core(

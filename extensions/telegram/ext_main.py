@@ -32,9 +32,6 @@ from synth_sdk.runtime import Context
 #: Files larger than this are not downloaded (the Core refuses them anyway).
 #: Used only when the Core does not say how much room it keeps for received files.
 MAX_DOWNLOAD = 25 * 1024 * 1024
-#: The media of a message that was replied to is fetched only up to this size: a reply is not
-#: always meant for the synth (the Core decides that later), so the download stays small.
-MAX_QUOTED_DOWNLOAD = 10 * 1024 * 1024
 #: Kinds of quoted media handed to the Core with the reply.
 QUOTED_KINDS = frozenset(
     {"photo", "sticker", "voice", "video_note", "video", "document"}
@@ -126,9 +123,7 @@ class Bridge:
                     for kind, name, mime in convert.media_kinds(replied):
                         if kind not in QUOTED_KINDS:
                             continue
-                        saved = await self._download(
-                            replied, name, limit=MAX_QUOTED_DOWNLOAD
-                        )
+                        saved = await self._download(replied, name, failures=unreceived)
                         if saved is not None:
                             files.append(saved)
                             quoted.append(
