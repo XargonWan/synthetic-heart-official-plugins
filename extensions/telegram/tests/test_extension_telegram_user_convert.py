@@ -83,7 +83,10 @@ class TestPaths:
 
 
 class TestReplyIds:
-    @pytest.mark.parametrize("value", ["-100123", "abc", None, "0", "-4", ""])
+    @pytest.mark.parametrize(
+        "value",
+        ["-100123", "abc", None, "0", "-4", "", "1465433623913304180", "2147483648"],
+    )
     def test_values_that_are_not_message_ids_are_dropped(
         self, value: str | None
     ) -> None:
@@ -93,6 +96,7 @@ class TestReplyIds:
         assert (
             convert.usable_reply_id("31", -100123) == 31
             and convert.usable_reply_id(31, "@a_user") == 31
+            and convert.usable_reply_id(2147483647, -100123) == 2147483647
         )
 
 

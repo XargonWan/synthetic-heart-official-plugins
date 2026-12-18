@@ -50,16 +50,20 @@ def parse_path(path: str | None) -> tuple[int | str, int | None] | None:
     return chat, thread
 
 
+MAX_MESSAGE_ID = 2**31 - 1
+
+
 def usable_reply_id(reply_to: Any, chat: Any) -> int | None:
     """A reply target, or ``None`` when the value is not a real message id.
 
-    Models often put the chat id or a placeholder here; quoting a message that does
-    not exist fails the whole send, so those are dropped."""
+    Models often put the chat id, another interface's id (a Discord snowflake) or a
+    placeholder here; quoting a message that does not exist fails the whole send, so
+    those are dropped. A Telegram message id is a signed 32-bit integer."""
     try:
         value = int(str(reply_to))
     except (TypeError, ValueError):
         return None
-    return None if str(value) == str(chat) or value <= 0 else value
+    return None if str(value) == str(chat) or not 0 < value <= MAX_MESSAGE_ID else value
 
 
 def split_text(text: str, limit: int = MAX_TEXT) -> list[str]:

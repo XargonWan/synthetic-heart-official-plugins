@@ -7,6 +7,13 @@ description = "Chat and take voice calls through a Telegram user account (Teleth
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.12"
+date = "2026-12-18"
+notes = [
+    "A reply target that is not a real Telegram message id (for example a Discord channel id the model copied) is dropped instead of making the whole send fail, so the message is delivered without the quote.",
+]
+
+[[changelog]]
 version = "0.1.11"
 date = "2026-12-18"
 notes = [
