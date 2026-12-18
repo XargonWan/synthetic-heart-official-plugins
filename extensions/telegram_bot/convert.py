@@ -311,16 +311,20 @@ def parse_mode_for(chat_id: int | str) -> str | None:
     return None if str(chat_id).startswith("-") else "Markdown"
 
 
+MAX_MESSAGE_ID = 2**31 - 1
+
+
 def usable_reply_id(reply_to: Any, chat_id: int) -> int | None:
     """A reply target, or ``None`` when the value is not a real message id.
 
-    Models often put the chat id or a placeholder here; quoting a message that
-    does not exist fails the whole send, so those are dropped."""
+    Models often put the chat id, another interface's id (a Discord snowflake) or a
+    placeholder here; quoting a message that does not exist fails the whole send, so
+    those are dropped. A Telegram message id is a signed 32-bit integer."""
     try:
         value = int(str(reply_to))
     except (TypeError, ValueError):
         return None
-    return None if value == chat_id or value <= 0 else value
+    return None if value == chat_id or not 0 < value <= MAX_MESSAGE_ID else value
 
 
 def seconds(value: Any) -> float | None:

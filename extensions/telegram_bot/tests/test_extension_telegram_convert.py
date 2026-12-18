@@ -48,7 +48,10 @@ class TestPaths:
 
 
 class TestReplies:
-    @pytest.mark.parametrize("value", ["-100123", "abc", None, "0", "-4", ""])
+    @pytest.mark.parametrize(
+        "value",
+        ["-100123", "abc", None, "0", "-4", "", "1465433623913304180", "2147483648"],
+    )
     def test_values_that_are_not_message_ids_are_dropped(
         self, value: str | None
     ) -> None:
@@ -57,6 +60,7 @@ class TestReplies:
     def test_a_real_message_id_is_kept(self) -> None:
         assert convert.usable_reply_id("31", -100123) == 31
         assert convert.usable_reply_id(31, 5) == 31
+        assert convert.usable_reply_id(2147483647, 5) == 2147483647
 
     def test_the_topic_opener_is_not_a_reply(self) -> None:
         opener = ns(message_id=77, text="topic created", from_user=None)
