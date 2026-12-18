@@ -265,21 +265,81 @@ class TestInbound:
         assert [m["message"].text for m in rig.messaging.enqueued] == ["real"]
 
     @pytest.mark.asyncio
-    async def test_a_file_is_reported_to_the_synth_as_not_received(
+    async def test_a_file_is_downloaded_and_handed_over_without_the_token(
         self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
     ) -> None:
+        await start(rig, aiohttp_lib, fluxer)
+        fluxer.cdn["cat.png"] = PNG
+        await fluxer.dispatch(
+            "MESSAGE_CREATE",
+            message(
+                "look",
+                message_id="310",
+                attachments=[
+                    {
+                        "filename": "cat.png",
+                        "size": len(PNG),
+                        "content_type": "image/png",
+                        "url": fluxer.cdn_url("cat.png"),
+                    }
+                ],
+            ),
+        )
+        await wait_until(lambda: rig.messaging.enqueued)
+        wrapped = rig.messaging.enqueued[0]["message"]
+        assert [Path(a["path"]).read_bytes() for a in wrapped.attachments] == [PNG]
+        assert not any(k.lower() == "authorization" for k in fluxer.cdn_headers[0])
+
+    @pytest.mark.asyncio
+    async def test_a_file_that_cannot_be_had_is_reported_to_the_synth(
+        self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
+    ) -> None:
+        await start(rig, aiohttp_lib, fluxer)
         await fluxer.dispatch(
             "MESSAGE_CREATE",
             message(
                 "",
-                message_id="310",
-                attachments=[{"filename": "book.odt", "size": 40_307_188}],
+                message_id="311",
+                attachments=[
+                    {
+                        "filename": "gone.odt",
+                        "size": 10,
+                        "url": fluxer.cdn_url("gone.odt"),
+                    },
+                    {"filename": "huge.odt", "size": 600 * 1024 * 1024, "url": "x"},
+                ],
             ),
         )
         await wait_until(lambda: rig.messaging.enqueued)
         text = rig.messaging.enqueued[0]["message"].text
-        assert 'Attachment "book.odt" (38.4 MB)' in text
-        assert "does not hand files over" in text
+        assert 'Attachment "gone.odt"' in text and 'Attachment "huge.odt"' in text
+
+    @pytest.mark.asyncio
+    async def test_a_reply_to_a_file_brings_that_file(
+        self, rig: Rig, aiohttp_lib: Path, fluxer: FakeFluxer
+    ) -> None:
+        await start(rig, aiohttp_lib, fluxer)
+        fluxer.cdn["cat.png"] = PNG
+        quoted = {
+            "id": "300",
+            "content": "",
+            "author": {"id": "7", "username": "bob"},
+            "attachments": [
+                {
+                    "filename": "cat.png",
+                    "size": len(PNG),
+                    "content_type": "image/png",
+                    "url": fluxer.cdn_url("cat.png"),
+                }
+            ],
+        }
+        await fluxer.dispatch(
+            "MESSAGE_CREATE", message("do you see it?", referenced_message=quoted)
+        )
+        await wait_until(lambda: rig.messaging.enqueued)
+        wrapped = rig.messaging.enqueued[0]["message"]
+        assert [Path(a["path"]).read_bytes() for a in wrapped.attachments] == [PNG]
+        assert wrapped.media_source_message_id == "300"
 
     @pytest.mark.asyncio
     async def test_commands_are_answered_by_the_core(

@@ -28,6 +28,9 @@ class FakeFluxer:
         self.base = ""
         self.gateway_url = ""
         self.next_message_id = 7000
+        #: Files served by the fake CDN, by name, and the headers each download came with.
+        self.cdn: dict[str, bytes] = {}
+        self.cdn_headers: list[dict[str, str]] = []
 
     def fail(self, route: str, status: int, body: dict[str, Any] | None = None) -> None:
         """Make the next call to ``route`` (``METHOD path-pattern``) answer ``status``."""
@@ -42,6 +45,7 @@ class FakeFluxer:
         app.router.add_get("/api/v1/users/@me", self._me)
         app.router.add_patch("/api/v1/users/@me", self._patch_me)
         app.router.add_post("/api/v1/channels/{channel}/messages", self._post_message)
+        app.router.add_get("/cdn/{name}", self._cdn)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
         site = web.TCPSite(self._runner, "127.0.0.1", 0)
@@ -68,6 +72,16 @@ class FakeFluxer:
             record["failed"] = True
             return web.json_response(body, status=status)
         return None
+
+    def cdn_url(self, name: str) -> str:
+        return self.base.split("/api/")[0] + f"/cdn/{name}"
+
+    async def _cdn(self, request: web.Request) -> web.Response:
+        self.cdn_headers.append(dict(request.headers))
+        data = self.cdn.get(request.match_info["name"])
+        if data is None:
+            return web.Response(status=404)
+        return web.Response(body=data)
 
     async def _me(self, request: web.Request) -> web.Response:
         if not self._authorised(request):

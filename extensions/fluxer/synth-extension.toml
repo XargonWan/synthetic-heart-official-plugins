@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.2.0"
+date = "2026-12-18"
+notes = [
+    "Files now reach the synth: an attachment of a message, and the file of the message being replied to, are downloaded and handed to the Core (up to the Core's media storage, a setting), instead of being reported as not received. A file that cannot be had is still reported. Asks the Core for the room, so it declares the core.info permission.",
+]
+
+[[changelog]]
 version = "0.1.7"
 date = "2026-12-17"
 notes = [
@@ -76,7 +83,7 @@ id = "fluxer_bot"
 paths = ["fluxer_bot/{guild}/{channel}", "fluxer_bot/{channel}"]
 
 [permissions]
-capabilities = ["log", "config", "stats", "interfaces.register", "interfaces.inbound", "avatar"]
+capabilities = ["log", "config", "stats", "core.info", "interfaces.register", "interfaces.inbound", "avatar"]
 network = ["*.fluxer.app:443"]  # a self-hosted instance is the operator's to add
 
 [python]

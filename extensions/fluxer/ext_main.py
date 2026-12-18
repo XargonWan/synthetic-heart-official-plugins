@@ -45,24 +45,109 @@ class Bridge:
             return  # another bot: no loops
         text = message.get("content") or ""
         channel = message.get("channel_id")
-        # This interface does not fetch inbound files: say which ones were sent, so the
-        # Core tells the synth it did not receive them.
-        unreceived = [
-            {
-                "filename": str(item.get("filename") or "attachment"),
-                "reason": "not_handled",
-                "size": item.get("size"),
-            }
-            for item in (message.get("attachments") or [])
-            if isinstance(item, dict)
-        ]
-        if (
-            not isinstance(text, str)
-            or (not text.strip() and not unreceived)
-            or channel is None
-        ):
+        items = convert.attachment_items(message)
+        if not isinstance(text, str) or channel is None:
             return
-        channel = str(channel)
+        if not text.strip() and not items:
+            return
+        files: list[Path] = []
+        attachments: list[dict[str, Any]] = []
+        unreceived: list[dict[str, Any]] = []
+        try:
+            for item in items:
+                saved = await self._fetch(item, files, unreceived)
+                if saved is not None:
+                    attachments.append(saved)
+            reply_block = convert.reply_block(message)
+            referenced = message.get("referenced_message")
+            if (
+                not attachments
+                and reply_block is not None
+                and isinstance(referenced, dict)
+            ):
+                # A reply to someone's file: the reply is about that file, so it travels
+                # with the quoted message (the Core drops it if the reply was not for the
+                # synth).
+                quoted: list[dict[str, Any]] = []
+                for item in convert.attachment_items(referenced):
+                    saved = await self._fetch(item, files, unreceived)
+                    if saved is not None:
+                        quoted.append(saved)
+                if quoted:
+                    reply_block = {**reply_block, "attachments": quoted}
+            await self._deliver(
+                message,
+                author,
+                text,
+                str(channel),
+                attachments,
+                unreceived,
+                reply_block,
+            )
+        finally:
+            for file in files:
+                with contextlib.suppress(OSError):
+                    file.unlink()
+
+    async def _media_quota(self) -> int:
+        """The room the Core keeps for received files, all interfaces together. A Core
+        that does not say (older, or the permission not granted yet) gets 25 MB."""
+        try:
+            value = (await self.ctx.core.get()).get("media_quota_bytes")
+        except Exception:  # noqa: BLE001 - never stop a message for a missing fact
+            value = None
+        return value if isinstance(value, int) and value >= 0 else convert.MAX_DOWNLOAD
+
+    async def _fetch(
+        self,
+        item: dict[str, Any],
+        files: list[Path],
+        unreceived: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Save one attachment; one that cannot be had is added to ``unreceived`` so the
+        Core tells the synth it is missing."""
+        name = convert.attachment_name(item)
+        size = item.get("size") if isinstance(item.get("size"), int) else None
+        quota = await self._media_quota()
+        if size is not None and size > quota:
+            unreceived.append({"filename": name, "reason": "too_large", "size": size})
+            return None
+        url = convert.attachment_url(item)
+        if url is None:
+            unreceived.append({"filename": name, "reason": "download_failed"})
+            return None
+        target = self.ctx.inbox_path(name)
+        try:
+            await self.rest.download(url, target, quota)
+        except Exception as exc:  # noqa: BLE001 - the text must still get through
+            self.ctx.log.warning(f"cannot download {name}: {type(exc).__name__}")
+            with contextlib.suppress(OSError):
+                target.unlink()
+            too_big = getattr(exc, "status", None) == 413
+            unreceived.append(
+                {
+                    "filename": name,
+                    "reason": "too_large" if too_big else "download_failed",
+                }
+            )
+            return None
+        files.append(target)
+        return {
+            "path": str(target),
+            "filename": name,
+            "mime_type": convert.attachment_mime(item),
+        }
+
+    async def _deliver(
+        self,
+        message: dict[str, Any],
+        author: dict[str, Any],
+        text: str,
+        channel: str,
+        attachments: list[dict[str, Any]],
+        unreceived: list[dict[str, Any]],
+        reply_block: dict[str, Any] | None,
+    ) -> None:
         guild = message.get("guild_id")
         name = convert.author_name(author)
         try:
@@ -81,8 +166,9 @@ class Bridge:
                 chat_id=channel,
                 chat_type="group" if guild is not None else "private",
                 chat_title=channel,
-                reply_to=convert.reply_block(message),
+                reply_to=reply_block,
                 timestamp=message.get("timestamp"),
+                attachments=attachments or None,
                 unreceived=unreceived or None,
             )
             self.ctx.stats.incr("inbound")

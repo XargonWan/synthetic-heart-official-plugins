@@ -88,6 +88,24 @@ class Rest:
                 return data if isinstance(data, dict) else {}
         raise RestError(429, "rate limited")
 
+    async def download(self, url: str, target: Path, limit: int) -> None:
+        """Save the file at ``url`` (an attachment's CDN address) to ``target``.
+
+        The bot token is **not** sent: the address comes from a message, so it could point
+        anywhere. Stops, and raises :class:`RestError`, once the body passes ``limit`` bytes.
+        """
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as response:
+                if response.status >= 400:
+                    raise RestError(response.status, "download refused")
+                received = 0
+                with target.open("wb") as out:
+                    async for chunk in response.content.iter_chunked(1 << 16):
+                        received += len(chunk)
+                        if received > limit:
+                            raise RestError(413, "file bigger than the media storage")
+                        out.write(chunk)
+
     async def get_me(self) -> dict[str, Any]:
         return await self.request("GET", "/users/@me")
 

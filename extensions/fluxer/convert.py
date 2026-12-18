@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 INTERFACE_ID = "fluxer_bot"
+#: Used only when the Core does not say how much room it keeps for received files.
+MAX_DOWNLOAD = 25 * 1024 * 1024
 
 
 def resolve_api_base(raw_base: str, version: Any) -> str:
@@ -80,6 +82,33 @@ def split_text(text: str, limit: int = 2000) -> list[str]:
 
 def author_name(author: dict[str, Any]) -> str:
     return str(author.get("username") or author.get("global_name") or "unknown")
+
+
+def attachment_items(message: dict[str, Any]) -> list[dict[str, Any]]:
+    """The attachment objects of a message (only well formed ones)."""
+    items = message.get("attachments")
+    return (
+        [item for item in items if isinstance(item, dict)]
+        if isinstance(items, list)
+        else []
+    )
+
+
+def attachment_url(item: dict[str, Any]) -> str | None:
+    """Where an attachment can be fetched: its CDN ``url``, else ``proxy_url``."""
+    for key in ("url", "proxy_url"):
+        value = item.get(key)
+        if isinstance(value, str) and value.startswith(("http://", "https://")):
+            return value
+    return None
+
+
+def attachment_name(item: dict[str, Any]) -> str:
+    return str(item.get("filename") or "attachment")
+
+
+def attachment_mime(item: dict[str, Any]) -> str:
+    return str(item.get("content_type") or "application/octet-stream")
 
 
 def reply_block(message: dict[str, Any]) -> dict[str, Any] | None:
