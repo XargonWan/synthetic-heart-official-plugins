@@ -5,6 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 INTERFACE_ID = "matrix"
+#: Used only when the Core does not say how much room it keeps for received files.
+MAX_DOWNLOAD = 25 * 1024 * 1024
+#: The ``msgtype`` of a Matrix event that carries a file (the protocol's own enum).
+MEDIA_TYPES = ("m.image", "m.file", "m.audio", "m.video")
 
 
 def extract_username(mxid: str) -> str:
@@ -159,3 +163,29 @@ def seconds(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value) if 0 < value < 24 * 3600 else None
+
+
+def is_media(content: Any) -> bool:
+    """Whether an event's ``content`` carries a file, told by its ``msgtype``, never by text."""
+    return isinstance(content, dict) and content.get("msgtype") in MEDIA_TYPES
+
+
+def is_voice(content: dict[str, Any]) -> bool:
+    """Whether a file event is a voice message (the MSC3245 marker, not the file name)."""
+    return "org.matrix.msc3245.voice" in content
+
+
+def media_name(content: dict[str, Any], body: str) -> str:
+    return str(content.get("filename") or body or "file")
+
+
+def media_size(content: dict[str, Any]) -> int | None:
+    info = content.get("info")
+    size = info.get("size") if isinstance(info, dict) else None
+    return size if isinstance(size, int) and not isinstance(size, bool) else None
+
+
+def media_mime(content: dict[str, Any]) -> str:
+    info = content.get("info")
+    mime = info.get("mimetype") if isinstance(info, dict) else None
+    return mime if isinstance(mime, str) and mime else "application/octet-stream"

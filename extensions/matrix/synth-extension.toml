@@ -8,6 +8,13 @@ author = "XargonWan"
 experimental = true
 
 [[changelog]]
+version = "0.2.0"
+date = "2026-12-18"
+notes = [
+    "Files now reach the synth: a file, image, audio or video (encrypted rooms too) is downloaded and handed to the Core, up to its media storage, instead of being reported as not received; a voice message counts as spoken, and a reply to a file brings that file. Declares core.info to learn the room.",
+]
+
+[[changelog]]
 version = "0.1.6"
 date = "2026-12-17"
 notes = [
@@ -71,7 +78,7 @@ paths = ["matrix/{chat}", "matrix/{chat}/{thread}"]
 voice_format = "ogg_opus"  # Element and the other clients play a voice message as Ogg/Opus
 
 [permissions]
-capabilities = ["log", "config", "stats", "interfaces.register", "interfaces.inbound"]
+capabilities = ["log", "config", "stats", "core.info", "interfaces.register", "interfaces.inbound"]
 network = ["*.matrix.org:443"]  # a self-hosted homeserver is the operator's to add
 
 [python]

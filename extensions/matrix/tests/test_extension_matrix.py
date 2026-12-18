@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -126,6 +127,8 @@ class FakeClient:
         self.rooms: dict[str, Any] = {}
         self.send_ok = True
         self.avatar_uri: str | None = None
+        self.media: dict[str, bytes] = {}
+        self.events: dict[str, Any] = {}
 
     async def room_send(
         self, room_id: str, message_type: str, content: dict[str, Any]
@@ -135,6 +138,14 @@ class FakeClient:
 
     async def room_resolve_alias(self, alias: str) -> Any:
         return SimpleNamespace(room_id="!resolved:hs")
+
+    async def download(self, mxc: str) -> Any:
+        if mxc not in self.media:
+            return SimpleNamespace(message="not found")  # an error response has no body
+        return SimpleNamespace(body=self.media[mxc])
+
+    async def room_get_event(self, room_id: str, event_id: str) -> Any:
+        return SimpleNamespace(event=self.events.get(event_id))
 
     async def join(self, room_id: str) -> None:
         self.joined.append(room_id)
@@ -151,9 +162,15 @@ class FakeClient:
 
 class FakeCtx:
     def __init__(
-        self, config: dict[str, Any] | None = None, trainer: str | None = "@boss:hs"
+        self,
+        config: dict[str, Any] | None = None,
+        trainer: str | None = "@boss:hs",
+        quota: int = 500 * 1024 * 1024,
     ) -> None:
         self.values = config or {}
+        self.quota = quota
+        self.saved: list[Path] = []
+        self.tmp = Path(tempfile.mkdtemp())
         self.inbound: list[dict[str, Any]] = []
         self.counts: list[str] = []
         self.logs: list[str] = []
@@ -173,7 +190,11 @@ class FakeCtx:
             async def get(self, key: str) -> Any:
                 return ctx.values.get(key)
 
-        self.interfaces, self.config = Interfaces(), Config()
+        class Core:
+            async def get(self) -> dict[str, Any]:
+                return {"media_quota_bytes": ctx.quota}
+
+        self.interfaces, self.config, self.core = Interfaces(), Config(), Core()
         self.stats = SimpleNamespace(
             incr=lambda name, n=1, **kw: ctx.counts.append(name)
         )
@@ -183,6 +204,15 @@ class FakeCtx:
             warning=lambda m: ctx.logs.append(m),
             error=lambda m: ctx.logs.append(m),
         )
+
+
+def _inbox_path(self: Any, name: str = "file") -> Path:
+    target = self.tmp / f"{len(self.saved)}_{name}"
+    self.saved.append(target)
+    return target
+
+
+FakeCtx.inbox_path = _inbox_path  # type: ignore[attr-defined]
 
 
 def bridge(
@@ -269,28 +299,143 @@ class TestInbound:
         }
 
     @pytest.mark.asyncio
-    async def test_a_file_event_is_reported_as_a_file_that_did_not_arrive(self) -> None:
-        b, _c, ctx = bridge()
+    async def test_a_file_is_downloaded_and_handed_over(self) -> None:
+        b, c, ctx = bridge()
+        c.media["mxc://hs/odt"] = b"ODT-BYTES"
+        seen: list[bytes] = []
+        original = ctx.interfaces.inbound
+
+        async def spy(interface_id: str, path: str, **kw: Any) -> Any:
+            seen.extend(
+                Path(a["path"]).read_bytes() for a in kw.get("attachments") or []
+            )
+            return await original(interface_id, path, **kw)
+
+        ctx.interfaces.inbound = spy
         await b.on_message(
             room(),
             message(
-                "holiday.odt",
+                "look at this",
                 msgtype="m.file",
-                info={"size": 40_307_188},
+                filename="holiday.odt",
+                url="mxc://hs/odt",
+                info={"size": 9, "mimetype": "application/vnd.oasis.opendocument.text"},
             ),
         )
-        # a caption travels as the text, the file name from ``filename``
+        [call] = ctx.inbound
+        assert seen == [b"ODT-BYTES"]
+        assert call["text"] == "look at this"
+        assert call["attachments"][0]["filename"] == "holiday.odt"
+        assert call["attachments"][0]["mime_type"].endswith("opendocument.text")
+        assert call["unreceived"] is None and call["is_voice_input"] is False
+        assert not any(p.exists() for p in ctx.saved)  # nothing left behind
+
+    @pytest.mark.asyncio
+    async def test_an_encrypted_file_is_decrypted(self) -> None:
+        from nio.crypto.attachments import encrypt_attachment
+
+        cipher, keys = encrypt_attachment(b"SECRET-PNG")
+        b, c, ctx = bridge()
+        c.media["mxc://hs/enc"] = cipher
+        seen: list[bytes] = []
+        original = ctx.interfaces.inbound
+
+        async def spy(interface_id: str, path: str, **kw: Any) -> Any:
+            seen.extend(
+                Path(a["path"]).read_bytes() for a in kw.get("attachments") or []
+            )
+            return await original(interface_id, path, **kw)
+
+        ctx.interfaces.inbound = spy
         await b.on_message(
             room(),
-            message("look at this", msgtype="m.image", filename="cat.png"),
+            message(
+                "cat.png",
+                msgtype="m.image",
+                filename="cat.png",
+                file={"url": "mxc://hs/enc", **keys},
+                info={"mimetype": "image/png"},
+            ),
         )
-        first, second = ctx.inbound
-        assert first["text"] == ""
-        assert first["unreceived"] == [
-            {"filename": "holiday.odt", "reason": "not_handled", "size": 40_307_188}
+        assert seen == [b"SECRET-PNG"] and ctx.inbound[0]["unreceived"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_voice_message_is_spoken(self) -> None:
+        b, c, ctx = bridge()
+        c.media["mxc://hs/v"] = b"OGG"
+        await b.on_message(
+            room(),
+            message(
+                "voice.ogg",
+                msgtype="m.audio",
+                url="mxc://hs/v",
+                info={"mimetype": "audio/ogg"},
+                **{"org.matrix.msc3245.voice": {}},
+            ),
+        )
+        assert ctx.inbound[0]["is_voice_input"] is True
+
+    @pytest.mark.asyncio
+    async def test_a_file_that_cannot_be_had_is_reported_to_the_synth(self) -> None:
+        b, _c, ctx = bridge()
+        ctx.quota = 100
+        await b.on_message(
+            room(),
+            message("big.odt", msgtype="m.file", info={"size": 40_307_188}),
+        )
+        await b.on_message(
+            room(), message("gone.odt", msgtype="m.file", url="mxc://hs/missing")
+        )
+        big, gone = ctx.inbound
+        assert big["unreceived"] == [
+            {"filename": "big.odt", "reason": "too_large", "size": 40_307_188}
         ]
-        assert second["text"] == "look at this"
-        assert second["unreceived"][0]["filename"] == "cat.png"
+        assert gone["unreceived"] == [
+            {"filename": "gone.odt", "reason": "download_failed"}
+        ]
+        assert big["attachments"] is None and gone["attachments"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_reply_to_a_file_brings_that_file(self) -> None:
+        b, c, ctx = bridge()
+        c.media["mxc://hs/q"] = b"QUOTED"
+        c.events["$q"] = SimpleNamespace(
+            source={
+                "content": {
+                    "msgtype": "m.file",
+                    "body": "book.odt",
+                    "url": "mxc://hs/q",
+                    "info": {"size": 6, "mimetype": "text/plain"},
+                }
+            }
+        )
+        await b.on_message(
+            room(),
+            message(
+                "> <@bob:hs> sent a file.\n\ndo you see it?",
+                **{"m.relates_to": {"m.in_reply_to": {"event_id": "$q"}}},
+            ),
+        )
+        [call] = ctx.inbound
+        assert call["text"] == "do you see it?" and call["attachments"] is None
+        quoted = call["reply_to"]["attachments"]
+        assert [a["filename"] for a in quoted] == ["book.odt"]
+        assert call["reply_to"]["message_id"] == "$q"
+
+    @pytest.mark.asyncio
+    async def test_a_reply_to_text_asks_for_no_file(self) -> None:
+        b, c, ctx = bridge()
+        c.events["$q"] = SimpleNamespace(
+            source={"content": {"msgtype": "m.text", "body": "pizza?"}}
+        )
+        await b.on_message(
+            room(),
+            message(
+                "> <@bob:hs> pizza?\n\nyes",
+                **{"m.relates_to": {"m.in_reply_to": {"event_id": "$q"}}},
+            ),
+        )
+        assert "attachments" not in ctx.inbound[0]["reply_to"]
 
     @pytest.mark.asyncio
     async def test_own_empty_and_foreign_room_messages_are_ignored(self) -> None:
@@ -525,6 +670,7 @@ def test_the_manifest_asks_only_for_what_an_interface_needs() -> None:
         "log",
         "config",
         "stats",
+        "core.info",
         "interfaces.register",
         "interfaces.inbound",
     }

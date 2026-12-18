@@ -28,6 +28,7 @@ try:  # the library is in lib/ in a real install
         InviteMemberEvent,
         LocalProtocolError,
         LoginResponse,
+        MegolmEvent,
         RoomEncryptedMedia,
         RoomMessageMedia,
         RoomMessageNotice,
@@ -36,10 +37,6 @@ try:  # the library is in lib/ in a real install
     )
 except ImportError:  # pragma: no cover - only in a broken install
     AsyncClient = None  # type: ignore[assignment,misc]
-
-
-#: The ``msgtype`` of a Matrix event that carries a file.
-_MEDIA_TYPES = ("m.image", "m.file", "m.audio", "m.video")
 
 
 class Bridge:
@@ -96,12 +93,13 @@ class Bridge:
         room_id = getattr(room, "room_id", None)
         source = getattr(event, "source", {}) or {}
         content = source.get("content", {}) if isinstance(source, dict) else {}
-        unreceived = self._unreceived(content, text)
-        if unreceived:
+        body = text
+        is_media = convert.is_media(content)
+        if is_media:
             # A file message: its ``body`` is the file name (or the caption), not text.
             filename = str(content.get("filename") or "")
             text = text if filename and text != filename else ""
-        if (not text.strip() and not unreceived) or not room_id:
+        if (not text.strip() and not is_media) or not room_id:
             return
         alias = getattr(room, "canonical_alias", None)
         if not convert.room_allowed(self.allowed_rooms, room_id, alias):
@@ -140,13 +138,36 @@ class Bridge:
         if reply_event:
             parsed = convert.parse_reply_fallback(text)
             if parsed is not None:
-                text, quoted = parsed
+                text, quoted_text = parsed
                 reply_block = {
-                    "sender_name": convert.quoted_sender_from_fallback(quoted),
-                    "text": quoted,
+                    "sender_name": convert.quoted_sender_from_fallback(quoted_text),
+                    "text": quoted_text,
                     "message_id": reply_event,
                 }
+        files: list[Path] = []
+        attachments: list[dict[str, Any]] = []
+        unreceived: list[dict[str, Any]] = []
+        voice = False
         try:
+            if is_media:
+                saved = await self._fetch(content, body, files, unreceived)
+                if saved is not None:
+                    attachments.append(saved)
+                    voice = convert.is_voice(content)
+            elif reply_event and room_id:
+                # A reply to someone's file: the reply is about that file, so it travels with
+                # the quoted message (the Core drops it if the reply was not for the synth).
+                quoted = await self._quoted_media(
+                    room_id, reply_event, files, unreceived
+                )
+                if quoted:
+                    reply_block = {
+                        "sender_name": "Unknown",
+                        "text": "",
+                        "message_id": reply_event,
+                        **(reply_block or {}),
+                        "attachments": quoted,
+                    }
             await self.ctx.interfaces.inbound(
                 convert.INTERFACE_ID,
                 convert.build_path(room_id, thread_event),
@@ -163,30 +184,114 @@ class Bridge:
                 reply_to=reply_block,
                 timestamp=when.isoformat(),
                 human_count=member_count,
+                is_voice_input=voice,
+                attachments=attachments or None,
                 unreceived=unreceived or None,
             )
             self.ctx.stats.incr("inbound")
         except Exception as exc:  # noqa: BLE001
             self.ctx.stats.incr("errors", kind="inbound")
             self.ctx.log.error(f"inbound: {type(exc).__name__}: {exc}")
+        finally:
+            for file in files:
+                with contextlib.suppress(OSError):
+                    file.unlink()
 
-    @staticmethod
-    def _unreceived(content: Any, body: str) -> list[dict[str, Any]]:
-        """The file a media event carries, for the Core to tell the synth it never got it.
-        This interface does not fetch inbound files. A media event is told by its
-        ``msgtype`` (the protocol's own enum), never by its text."""
-        if not isinstance(content, dict) or content.get("msgtype") not in _MEDIA_TYPES:
+    async def _media_quota(self) -> int:
+        """The room the Core keeps for received files, all interfaces together. A Core
+        that does not say (older, or the permission not granted yet) gets 25 MB."""
+        try:
+            value = (await self.ctx.core.get()).get("media_quota_bytes")
+        except Exception:  # noqa: BLE001 - never stop a message for a missing fact
+            value = None
+        return value if isinstance(value, int) and value >= 0 else convert.MAX_DOWNLOAD
+
+    async def _quoted_media(
+        self,
+        room_id: str,
+        event_id: str,
+        files: list[Path],
+        unreceived: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """The file of the event a message replies to, when that event is a file. The
+        reply names only the event id, so the event is read from the room."""
+        try:
+            response = await self.client.room_get_event(room_id, event_id)
+            event = getattr(response, "event", None)
+            if AsyncClient is not None and isinstance(event, MegolmEvent):
+                event = self.client.decrypt_event(event)  # an encrypted room
+            source = getattr(event, "source", None)
+            content = source.get("content") if isinstance(source, dict) else None
+        except Exception as exc:  # noqa: BLE001 - a reply must still get through
+            self.ctx.log.debug(f"cannot read the quoted event: {type(exc).__name__}")
             return []
-        info = content.get("info")
-        size = info.get("size") if isinstance(info, dict) else None
-        name = str(content.get("filename") or body or "file")
-        return [
-            {
-                "filename": name,
-                "reason": "not_handled",
-                "size": size if isinstance(size, int) else None,
-            }
-        ]
+        if not convert.is_media(content):
+            return []
+        body = str((content or {}).get("body") or "")
+        saved = await self._fetch(content, body, files, unreceived)
+        return [saved] if saved is not None else []
+
+    async def _fetch(
+        self,
+        content: dict[str, Any],
+        body: str,
+        files: list[Path],
+        unreceived: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Save the file of a media event (decrypting it in an encrypted room). A file that
+        cannot be had is added to ``unreceived`` so the Core tells the synth it is missing."""
+        name = convert.media_name(content, body)
+        size = convert.media_size(content)
+        quota = await self._media_quota()
+        if size is not None and size > quota:
+            unreceived.append({"filename": name, "reason": "too_large", "size": size})
+            return None
+        target = self.ctx.inbox_path(name)
+        try:
+            data = await self._download(content)
+            if len(data) > quota:
+                unreceived.append(
+                    {"filename": name, "reason": "too_large", "size": len(data)}
+                )
+                return None
+            target.write_bytes(data)
+        except Exception as exc:  # noqa: BLE001 - the text must still get through
+            self.ctx.log.warning(f"cannot download {name}: {type(exc).__name__}")
+            with contextlib.suppress(OSError):
+                target.unlink()
+            unreceived.append({"filename": name, "reason": "download_failed"})
+            return None
+        files.append(target)
+        return {
+            "path": str(target),
+            "filename": name,
+            "mime_type": convert.media_mime(content),
+        }
+
+    async def _download(self, content: dict[str, Any]) -> bytes:
+        """The bytes of a media event: from its ``url``, or from ``file`` (an encrypted
+        file, decrypted with the key the event carries)."""
+        encrypted = content.get("file")
+        if isinstance(encrypted, dict):
+            mxc = encrypted.get("url")
+        else:
+            encrypted, mxc = None, content.get("url")
+        if not isinstance(mxc, str) or not mxc.startswith("mxc://"):
+            raise ValueError("no mxc address")
+        response = await self.client.download(mxc=mxc)
+        body = getattr(response, "body", None)
+        if not isinstance(body, (bytes, bytearray)):
+            raise RuntimeError(f"download refused: {type(response).__name__}")
+        if encrypted is None:
+            return bytes(body)
+        from nio.crypto.attachments import decrypt_attachment
+
+        return decrypt_attachment(
+            bytes(body),
+            encrypted["key"]["k"],
+            encrypted["hashes"]["sha256"],
+            encrypted["iv"],
+        )
 
     # ------------------------------------------------------------- outbound
 
