@@ -183,7 +183,14 @@ class Bridge:
                 # travels with the quoted message (the Core files what it sees in it under
                 # that message, and drops it if the reply was not for the synth).
                 for attachment in getattr(replied, "attachments", None) or []:
-                    if attachment.size > convert.MAX_QUOTED_DOWNLOAD:
+                    if attachment.size > await self._media_quota():
+                        unreceived.append(
+                            {
+                                "filename": attachment.filename,
+                                "reason": "too_large",
+                                "size": attachment.size,
+                            }
+                        )
                         continue
                     target = self.ctx.inbox_path(attachment.filename)
                     target.write_bytes(await attachment.read())

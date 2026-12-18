@@ -291,14 +291,14 @@ class TestInbound:
         assert not list(rig.tmp.glob("in-*"))  # nothing left behind
 
     @pytest.mark.asyncio
-    async def test_a_reply_with_its_own_file_or_to_a_huge_one_brings_no_quoted_file(
+    async def test_a_reply_with_its_own_file_or_to_one_over_the_storage_brings_no_quoted_file(
         self, rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(discord, "Message", Message)
         channel = Channel(22, "general", GUILD)
         bob = SimpleNamespace(id=7, name="bob", display_name="Bob", bot=False)
         huge = Attachment("film.mkv", "video/x-matroska", b"x")
-        huge.size = 11 * 1024 * 1024
+        huge.size = 600 * 1024 * 1024
         ref = SimpleNamespace(
             resolved=Message(50, bob, "", channel, GUILD, attachments=[huge]),
             message_id=50,
@@ -325,6 +325,9 @@ class TestInbound:
         first, second = rig.ctx.inbound
         assert first["attachments"] is None
         assert "attachments" not in first["reply_to"]
+        assert first["unreceived"] == [
+            {"filename": "film.mkv", "reason": "too_large", "size": 600 * 1024 * 1024}
+        ]
         assert [a["filename"] for a in second["attachments"]] == ["mine.png"]
         assert "attachments" not in second["reply_to"]
 

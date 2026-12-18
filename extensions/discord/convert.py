@@ -15,9 +15,6 @@ MESSAGE_LIMIT = 2000
 #: Files larger than this are not downloaded.
 #: Used only when the Core does not say how much room it keeps for received files.
 MAX_DOWNLOAD = 25 * 1024 * 1024
-#: The files of a message that was replied to are fetched only up to this size: a reply is not
-#: always meant for the synth (the Core decides that later), so the download stays small.
-MAX_QUOTED_DOWNLOAD = 10 * 1024 * 1024
 
 
 def build_path(
