@@ -27,6 +27,7 @@ import convert
 import login
 import tl
 
+from synth_sdk.rpc import ErrorCode, RpcError
 from synth_sdk.runtime import Context
 
 #: Files larger than this are not downloaded (the Core refuses them anyway).
@@ -782,5 +783,7 @@ async def main(ctx: Context) -> None:
 
 def _bridge(runner: Runner) -> Bridge:
     if runner.bridge is None:
-        raise RuntimeError("Telegram is not connected")
+        # A typed refusal: the Core reads it as "not now" (the avatar is applied on a
+        # later broadcast) instead of an internal error with a traceback on stderr.
+        raise RpcError(ErrorCode.UNAVAILABLE, "Telegram is not connected")
     return runner.bridge
