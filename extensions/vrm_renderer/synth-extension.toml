@@ -7,6 +7,13 @@ description = "Draws the synth's VRM avatar in the chat page: the 3D view, her a
 author = "XargonWan"
 
 [[changelog]]
+version = "0.1.10"
+date = "2026-12-21"
+notes = [
+    "Eyes that went white or open after a while (an iris texture that decoded at load and degraded later) are repaired: the broken-texture fallback now runs at load, every 30 seconds and when the tab becomes visible again, instead of once.",
+]
+
+[[changelog]]
 version = "0.1.9"
 date = "2026-12-17"
 notes = [
