@@ -383,3 +383,13 @@ def test_overlapping_avatar_loads_keep_only_the_newest() -> None:
     assert "refreshSeq !== __synthRefreshSeq" in text
     # the guard sits before the scene is touched
     assert text.index("loadSeq !== __synthVrmLoadSeq") < text.index("scene.add(vrm.scene)")
+
+
+def test_the_eye_fallback_reruns_after_load() -> None:
+    """White/open eyes until reload mean the iris texture degraded AFTER load, so the fallback is a
+    named function that runs at load, on a slow timer and when the tab becomes visible again."""
+    text = VIEWER.read_text(encoding="utf-8")
+    assert "function applyEyeMaterialFallback" in text
+    assert "window.applyEyeMaterialFallback = applyEyeMaterialFallback" in text
+    assert "applyEyeMaterialFallback(vrm, 'load')" in text
+    assert "scheduleEyeFallbackRecheck()" in text
