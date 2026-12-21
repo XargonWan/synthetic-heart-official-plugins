@@ -4394,6 +4394,49 @@ class MinecraftConnector(ExplorerMixin, VesselConnector):
             log_debug(f"[minecraft] on_entity_killed failed: {exc}")
         return None
 
+    async def passive_step(self, lease: Dict[str, Any]) -> Dict[str, Any]:
+        """The Vessel's lowest layer: one low-risk step while her attention is elsewhere.
+
+        Called by the Vessel only right after ``motor_step`` said the body was free
+        (``no_goal``). A moment has passed, so the guards run again here: danger and a deliberate
+        action still pre-empt it. The lease is the Vessel's (``{"tick", "max_ticks", "expired"}``).
+
+        In Minecraft a step is **walking about**: march along the persistent exploration heading
+        (the same mechanism the goal-directed reflex falls back on), and when the lease runs out
+        let that heading go and turn to a new one. Nothing is mined or used: a body with no goal
+        that digs whatever block is in reach is the "digs the floor beneath itself for no reason"
+        bug, so incidental terrain stays alone (``motor_step`` only mines what a goal names).
+        Purely structural (position, heading, lease), no goal text.
+        """
+        try:
+            if not self._connected:
+                return {"acted": False, "reason": "not_connected"}
+            if self.deliberate_action_in_flight:
+                return {"acted": False, "reason": "deliberate_action_in_flight"}
+            state = await self._perceive()
+            if state is None:
+                return {"acted": False, "reason": "no_world_state"}
+            survival = await self._run_survival_guard(state)
+            if survival is not None:
+                return survival
+            if lease.get("expired"):
+                # The lease ran out: let this heading go and take another.
+                self._explore_heading += self._EXPLORE_TURN_RAD
+            forward = self._reproject_forward(state.position, self._explore_heading)
+            if forward is not None:
+                await self.act("goto", {"x": forward["x"], "z": forward["z"]})
+                return {
+                    "acted": True,
+                    "action": "goto",
+                    "destination": forward,
+                    "reason": "passive_activity",
+                }
+            await self.act("wander", {})
+            return {"acted": True, "action": "wander", "reason": "passive_activity"}
+        except Exception as exc:  # noqa: BLE001 - a reflex must never raise into the scheduler
+            log_debug(f"{LOG_PREFIX} passive_step failed: {exc}")
+            return {"acted": False, "reason": "passive_step_error"}
+
     async def motor_step(self, goal: Dict[str, Any] | None) -> Dict[str, Any]:
         """Fast reflexive step toward the active goal — **no LLM, no cognition**.
 
